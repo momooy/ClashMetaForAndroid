@@ -1,0 +1,76 @@
+name: Build Baseline (Tsubasa branch)
+
+# Phase 1 baseline verification for the Clash Meta Tsubasa project:
+# build the unmodified upstream source on this branch to prove the
+# fork + GitHub Actions toolchain works. Mirrors upstream build-debug.yaml
+# (JDK 21, MetaCubeX custom Go 1.26 + GOROOT patches); only the arm64-v8a
+# APK is uploaded as artifact. No source changes in this phase.
+
+on:
+  push:
+    branches:
+      - feature/tsubasa-android
+  workflow_dispatch:
+
+concurrency:
+  group: build-baseline-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  BuildBaseline:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Checkout submodules
+        run: git submodule update --init --recursive --force
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      - name: Setup Go
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.26'
+
+      - name: Apply Patches
+        run: |
+          cd $(go env GOROOT)
+          for p in $GITHUB_WORKSPACE/.github/patch/*.patch; do patch --verbose -p 1 < "$p"; done
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go-
+
+      - name: Update CA
+        run: |
+          sudo apt-get update && sudo apt-get install ca-certificates
+          sudo update-ca-certificates
+          cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+      - name: Build
+        if: success()
+        run: ./gradlew --no-daemon app:assembleAlphaRelease
+
+      - name: Report APK outputs
+        if: success()
+        continue-on-error: true
+        run: |
+          ls -lh app/build/outputs/apk/alpha/release/
+          sha256sum app/build/outputs/apk/alpha/release/*-arm64-v8a-*.apk
+          AAPT=$(ls "$ANDROID_HOME"/build-tools/*/aapt2 2>/dev/null | sort -V | tail -1)
+          if [ -n "$AAPT" ]; then
+            "
