@@ -1,0 +1,110 @@
+name: Build (Tsubasa)
+
+# The Clash Meta client with tsubasa (yamabiko's proxy mode in the core, see
+# core/src/main/golang/native/tsubasa). yamabiko needs Go 1.27.3 or later,
+# so this build uses Go 1.27 where upstream's uses 1.26.
+#
+# The APK is for the owner's own noncommercial use: yamabiko and tsubasa are
+# under the PolyForm Noncommercial License. Do not publish it.
+
+on:
+  push:
+    branches:
+      - feature/tsubasa-proxy
+  workflow_dispatch:
+
+concurrency:
+  group: build-tsubasa-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  BuildTsubasa:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v6
+
+      - name: Checkout submodules
+        run: git submodule update --init --recursive --force
+
+      - name: Setup Java
+        uses: actions/setup-java@v5
+        with:
+          distribution: "temurin"
+          java-version: 21
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v5
+
+      # MetaCubeX's patched Go where it has a 1.27; the official one otherwise.
+      - name: Setup Go (MetaCubeX)
+        id: gometa
+        continue-on-error: true
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-download-base-url: 'https://github.com/MetaCubeX/go/releases/download/build'
+          go-version: '1.27'
+          cache: false
+
+      - name: Setup Go (official)
+        if: steps.gometa.outcome != 'success'
+        uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - name: Apply Patches
+        run: |
+          go version
+          cd $(go env GOROOT)
+          for p in $GITHUB_WORKSPACE/.github/patch/*.patch; do
+            if patch --dry-run --forward -p 1 < "$p" >/dev/null 2>&1; then
+              patch --forward -p 1 < "$p"
+            else
+              echo "::warning::$(basename "$p") does not apply to $(go env GOVERSION) (already in it, or changed): skipped"
+            fi
+          done
+
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.cache/go-build
+            ~/go/pkg/mod
+          key: ${{ runner.os }}-go127-${{ hashFiles('**/go.sum') }}
+          restore-keys: |
+            ${{ runner.os }}-go127-
+
+      # One signing key from build to build, so that a new APK installs over
+      # the last one and keeps its profiles.
+      - name: Keep the debug signing key
+        uses: actions/cache@v5
+        with:
+          path: ~/.android/debug.keystore
+          key: tsubasa-debug-keystore-v1
+
+      - name: Update CA
+        run: |
+          sudo apt-get update && sudo apt-get install ca-certificates
+          sudo update-ca-certificates
+          cp -f /etc/ssl/certs/ca-certificates.crt core/src/foss/golang/clash/component/ca/ca-certificates.crt
+
+      # Its own application id, so that it installs beside an official build.
+      - name: Application id
+        run: echo "custom.application.id=com.github.momooy.clash.tsubasa" >> local.properties
+
+      - name: Build
+        run: ./gradlew --no-daemon app:assembleAlphaRelease
+
+      - name: Upload APK (arm64-v8a)
+        uses: actions/upload-artifact@v7
+        with:
+          name: cmfa-tsubasa-arm64-v8a
+          path: app/build/outputs/apk/alpha/release/*-arm64-v8a-*.apk
+          retention-days: 30
+
+      - name: Upload APK (universal)
+        uses: actions/upload-artifact@v7
+        with:
+          name: cmfa-tsubasa-universal
+          path: app/build/outputs/apk/alpha/release/*-universal-*.apk
+          retention-days: 30

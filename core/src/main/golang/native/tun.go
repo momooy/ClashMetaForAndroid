@@ -12,6 +12,7 @@ import (
 	"golang.org/x/sync/semaphore"
 
 	"cfa/native/app"
+	"cfa/native/tsubasa"
 	"cfa/native/tun"
 )
 
@@ -93,6 +94,10 @@ func startTun(fd C.int, stack, gateway, portal, dns C.c_string, callback unsafe.
 	remote.closer = closer
 
 	rTun = remote
+
+	// A tsubasa tunnel that came up before the VPN has sockets the VPN does
+	// not protect: open them again, through protect.
+	tsubasa.Restart()
 
 	return 0
 }
