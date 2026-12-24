@@ -5,6 +5,7 @@ import http.server
 import socket
 import socketserver
 import struct
+import subprocess
 import threading
 
 
@@ -115,6 +116,27 @@ class Handler(socketserver.BaseRequestHandler):
 
         threading.Thread(target=copy, args=(far, c), daemon=True).start()
         copy(c, far)
+
+
+class TsubasaExit:
+    """An exit that speaks the tsubasa protocol (tsubasa-exit), a process of its own."""
+
+    def __init__(self, name, port, password, look=""):
+        self.port, self.seen, self.process = port, [], None
+        self.command = ["./tsubasa-exit-bin", "-name", name, "-listen", f"0.0.0.0:{port}", "-password", password, "-look", look]
+
+    def start(self):
+        self.process = subprocess.Popen(self.command, stdout=subprocess.PIPE, text=True)
+        assert self.process.stdout.readline().startswith("listening")
+        threading.Thread(target=self.read, args=(self.process.stdout,), daemon=True).start()
+
+    def read(self, out):
+        for line in out:
+            self.seen.append(line.strip())
+
+    def stop(self):
+        self.process.kill()
+        self.process.wait()
 
 
 class Subscription:

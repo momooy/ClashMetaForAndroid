@@ -14,7 +14,7 @@ import traceback
 from contextlib import contextmanager
 
 import phone
-from exits import LARGE, LARGE_SIZE, SILENT, Exit, Subscription
+from exits import LARGE, LARGE_SIZE, SILENT, Exit, Subscription, TsubasaExit
 from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
@@ -46,6 +46,36 @@ rules:
   - GEOIP,LAN,DIRECT,no-resolve
   - MATCH,PROXY
 """
+
+JP, QUIC = "Taxi-JP-Tsubasa", "Taxi-JP-Tsubasa-QUIC"
+JP_BLOCK = PROFILE[PROFILE.index("tsubasa:"):PROFILE.index("proxies:")]
+# Two nodes in one subscription, in the shapes of the real ones. The port one
+# listens on is another word for the node in the checks below.
+NODES = PROFILE.replace(JP_BLOCK, f"""tsubasa-nodes:
+  - name: {JP}
+    server: 10.0.2.2:15300
+    password: e2e-tunnel-password-a
+    listen: 127.0.0.1:7899
+    config: |
+      [fec]
+      enabled = true
+      [obfs]
+      enabled = true
+      prefix = "tls"
+  - name: {QUIC}
+    server: 10.0.2.2:443
+    password: e2e-tunnel-password-b
+    listen: 127.0.0.1:7900
+    config: |
+      tun-addr = "10.43.0.2/24"
+      transport = "udp"
+      look = "quic"
+      look-name = "example.com"
+      [fec]
+      enabled = true
+      [streams]
+      udp = true
+""").replace("proxies: [Taxi-JP-Reality, Taxi-JP-Tsubasa, VMISS]", f"proxies: [{JP}, VMISS, Taxi-JP-Reality, {QUIC}]")
 
 OK = "确认"
 results = []
@@ -219,10 +249,34 @@ def wait_vpn(on, wait=40):
     return False
 
 
+def choose(place):
+    """Taps a node of the group PROXY on the proxies page, by its place in the
+    subscription: the page draws the names itself, so the screen has no text."""
+    go("代理")
+    tap("PROXY")
+    time.sleep(1.5)
+    cells = [n for n in phone.screen() if n.cls == "android.view.View" and n.clickable and not n.text and n.box[3] - n.box[1] > 60]
+    cells.sort(key=lambda n: (n.box[1], n.box[0]))
+    shell("input tap %d %d" % cells[place].at)
+    time.sleep(1.5)
+    shot(f"chosen-{place}")
+    back()
+
+
+def listens(port):
+    """Whether the phone listens on that port of its loopback."""
+    return re.search(r"0100007F:%04X 00000000:0000 0A" % port, shell("cat /proc/net/tcp")) is not None
+
+
+def wires(port):
+    """The app's sockets to an exit on that port."""
+    return len(re.findall(r"0202000A:%04X" % port, shell("cat /proc/net/udp")))
+
+
 def main():
     vmiss, jp = Exit("VMISS", 1081), Exit("Taxi-JP-Reality", 1082)
     subscription = Subscription(8000)
-    subscription.text = PROFILE
+    subscription.text = NODES if PART == "nodes" else PROFILE
 
     with section("install", needed=True):
         adb("root", check=False)
@@ -249,7 +303,8 @@ def main():
     with section("start", needed=True):
         tap("点此启动")
         check("the VPN starts", wait_vpn(True), texts())
-        expect("nothing set: the subscription decides", "Taxi-JP-Reality")
+        if PART != "nodes":
+            expect("nothing set: the subscription decides", "Taxi-JP-Reality")
 
     if PART in ("", "routing"):
         with section("app routing"):
@@ -395,6 +450,123 @@ def main():
             set_app("按订阅规则")
             expect("setting taken away", "Taxi-JP-Reality", host="www.example.org")
             set_app("VMISS")
+
+    if PART == "nodes":
+        first = TsubasaExit(JP, 15300, "e2e-tunnel-password-a")
+        second = TsubasaExit(QUIC, 443, "e2e-tunnel-password-b", "quic")
+        first.start()
+        second.start()
+
+        with section("two tsubasa nodes"):
+            check("both listen", listens(7899) and listens(7900), shell("cat /proc/net/tcp"))
+            check("neither has a tunnel before it is used", wires(15300) == wires(443) == 0, (wires(15300), wires(443)))
+            tun = shell("ip -o link show type tun")
+            expect("the first of the group", JP, ("tcp",))
+            check("the other has still no tunnel", wires(15300) > 0 and wires(443) == 0, (wires(15300), wires(443)))
+            hits = subscription.hits
+            choose(3)
+            expect("the second, chosen on the proxies page", QUIC)
+            check("its exit was asked", any(l.startswith("dial tcp www.example.com:80") for l in second.seen), second.seen)
+            choose(0)
+            expect("and back", JP, ("tcp",))
+            check("the VPN is the same and nothing was fetched again",
+                  shell("ip -o link show type tun") == tun and subscription.hits == hits, shell("ip -o link show type tun"))
+
+        with section("an app and a site to the second node"):
+            set_app(QUIC)
+            expect("the app", QUIC, ("tcp",))
+            set_app("按订阅规则")
+            expect("without its setting", JP, ("tcp",))
+
+        with section("a tunnel that is not used is closed"):
+            choose(0)
+            expect("the first carries", JP, ("tcp",))
+            for _ in range(12):  # a minute after its last connection
+                if wires(443) == 0:
+                    break
+                time.sleep(15)
+            check("the second has let go of its tunnel", wires(443) == 0, wires(443))
+            check("and goes on listening", listens(7900))
+            choose(3)
+            expect("it comes back when it is used", QUIC, ("tcp",))
+
+        with section("one node fails, the other does not"):
+            second.stop()
+            expect("the dead one carries nothing, by no other way", "none", ("tcp",))
+            set_app("VMISS")
+            expect("a plain node beside it", "VMISS", ("tcp",))
+            set_app("按订阅规则")
+            choose(0)
+            expect("the other tsubasa node", JP, ("tcp",))
+            second.start()
+            time.sleep(12)
+            choose(3)
+            expect("it is back, by itself", QUIC, ("tcp",))
+
+        with section("a subscription that is wrong"):
+            subscription.text = NODES.replace("127.0.0.1:7900", "127.0.0.1:7899")
+            update_profile()
+            shot("refused")
+            shown = texts()
+            check("the file is still the good one", "127.0.0.1:7900" in shell(f"cat {DATA}/files/imported/*/config.yaml"), shown)
+            check("the VPN is still on", running(), shown)
+            open_main()
+            expect("the nodes go on", QUIC, ("tcp",))
+            subscription.text = NODES
+            update_profile()
+            expect("the good one again", QUIC, ("tcp",))
+
+        with section("a node taken out and put back"):
+            subscription.text = NODES[:NODES.index(f"  - name: {QUIC}")] + NODES[NODES.index("proxies:\n"):].replace(f", {QUIC}", "")
+            update_profile()
+            time.sleep(2)
+            check("its port is free", listens(7899) and not listens(7900), shell("cat /proc/net/tcp"))
+            expect("the one that stays", JP, ("tcp",))
+            subscription.text = NODES
+            update_profile()
+            time.sleep(2)
+            check("both listen again", listens(7899) and listens(7900), shell("cat /proc/net/tcp"))
+            choose(3)
+            expect("the one put back", QUIC, ("tcp",))
+
+        with section("another network"):
+            before = shell("dumpsys connectivity | grep 'Active default network'").strip()
+            shell("svc wifi disable")
+            time.sleep(8)
+            after = shell("dumpsys connectivity | grep 'Active default network'").strip()
+            print("networks:", before, "->", after)
+            expect("without Wi-Fi", QUIC, ("tcp",))
+            shell("svc wifi enable")
+            time.sleep(12)
+            expect("with Wi-Fi again", QUIC, ("tcp",))
+
+        with section("the VPN off and on"):
+            open_main()
+            tap("运行中")
+            check("the VPN stops", wait_vpn(False), texts())
+            time.sleep(3)
+            check("no port and no tunnel is left", not listens(7899) and not listens(7900) and wires(15300) == wires(443) == 0,
+                  (listens(7899), listens(7900), wires(15300), wires(443)))
+            open_main()
+            tap("点此启动")
+            check("the VPN starts again", wait_vpn(True), texts())
+            expect("the choice is kept", QUIC, ("tcp",))
+
+        with section("the old form, on the new app"):
+            subscription.text = PROFILE.replace("e2e-tunnel-password", "e2e-tunnel-password-a").replace(
+                "proxies: [Taxi-JP-Reality, ", "proxies: [").replace(JP_BLOCK.strip().splitlines()[-1].replace("e2e-tunnel-password", "e2e-tunnel-password-a"),
+                '  password: "e2e-tunnel-password-a"\n  config: |\n    [fec]\n    enabled = true\n    [obfs]\n    enabled = true\n    prefix = "tls"')
+            update_profile()
+            time.sleep(2)
+            check("it listens where it always did", listens(7899) and not listens(7900), shell("cat /proc/net/tcp"))
+            expect("one tsubasa block", JP, ("tcp",))
+
+        log = "\n".join(l for l in adb("logcat", "-d").decode(errors="replace").splitlines() if " ClashMetaForAndroid" in l)
+        told = [l for l in log.splitlines() if "[TSUBASA]" in l]
+        print("\n".join(told[:60]))
+        check("the log has no password", "e2e-tunnel-password" not in log and "e2e-sub-token" not in log,
+              [l for l in log.splitlines() if "e2e-tunnel-password" in l or "e2e-sub-token" in l][:5])
+        check("no socket was refused by the VPN", "protect refused" not in log, [l for l in told if "refused" in l][:5])
 
     if PART in ("", "tools"):
         with section("connections"):

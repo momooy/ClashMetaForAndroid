@@ -3,7 +3,7 @@ module cfa
 go 1.27.3
 
 require (
-	github.com/AFK-in-RL/yamabiko v0.0.0-20261223072104-3c935ccd4a6e
+	github.com/AFK-in-RL/yamabiko v0.0.0-20261224080148-e52c0ef77b48
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/metacubex/mihomo v1.7.0
 	golang.org/x/sync v0.24.0
@@ -149,4 +149,4 @@ replace github.com/metacubex/mihomo => ../../foss/golang/clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261223072104-3c935ccd4a6e
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261224080148-e52c0ef77b48

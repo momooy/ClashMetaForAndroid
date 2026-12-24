@@ -3,7 +3,8 @@ name: Try (Tsubasa)
 # Uses the app on an emulator: routing by app and by site, access control, an
 # update, a node that goes, the delay test and sharing a log (.github/e2e).
 # "upgrade" puts it over the APK of an earlier run (UPGRADE_FROM), as on the
-# owner's phone. It runs after each build, and on the last build when only the test changes.
+# owner's phone. "nodes" has two tsubasa nodes in one subscription, with exits
+# that speak the protocol (.github/e2e/tsubasa-exit). It runs after each build, and on the last build when only the test changes.
 
 on:
   workflow_call:
@@ -35,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, keeping, tools, usage, upgrade]
+        part: [routing, keeping, tools, usage, upgrade, nodes]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -69,6 +70,19 @@ jobs:
           path: old
           run-id: ${{ env.UPGRADE_FROM }}
           github-token: ${{ github.token }}
+
+      - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
+        if: matrix.part == 'nodes'
+        with:
+          go-version: '1.27'
+          cache: false
+
+      - name: The tsubasa exits
+        if: matrix.part == 'nodes'
+        run: |
+          (cd .github/e2e/tsubasa-exit && go build -o ../../../tsubasa-exit-bin .)
+          # One of them is on 443, as the real one.
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
 
       - name: Emulator
         shell: bash

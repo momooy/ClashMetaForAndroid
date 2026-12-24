@@ -27,15 +27,16 @@ type remoteTun struct {
 	limit  *semaphore.Weighted
 }
 
-func (t *remoteTun) markSocket(fd int) {
+// markSocket keeps a socket outside the VPN, and tells whether it is.
+func (t *remoteTun) markSocket(fd int) bool {
 	_ = t.limit.Acquire(context.Background(), 1)
 	defer t.limit.Release(1)
 
 	if t.closed {
-		return
+		return false
 	}
 
-	C.mark_socket(t.callback, C.int(fd))
+	return C.mark_socket(t.callback, C.int(fd)) != 0
 }
 
 func (t *remoteTun) querySocketUid(protocol int, source, target string) int {
@@ -96,7 +97,7 @@ func startTun(fd C.int, stack, gateway, portal, dns C.c_string, callback unsafe.
 	rTun = remote
 
 	// A tsubasa tunnel that came up before the VPN has sockets the VPN does
-	// not protect: open them again, through protect.
+	// not protect: the nodes start again, and open theirs through protect.
 	tsubasa.Restart()
 
 	return 0

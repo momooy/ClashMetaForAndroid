@@ -53,7 +53,8 @@ func Init(home, versionName, gitVersion string, platformVersion int) {
 		}
 
 		return conn.Control(func(fd uintptr) {
-			app.MarkSocket(int(fd))
+			// As before, the core's own connections go on when the VPN refuses.
+			_ = app.MarkSocket(int(fd))
 		})
 	}
 }
