@@ -5,6 +5,7 @@ import re
 import sys
 import time
 import traceback
+from contextlib import contextmanager
 
 import phone
 from exits import Exit, Subscription
@@ -46,8 +47,29 @@ def check(name, ok, detail=""):
     print(f"{'PASS' if ok else 'FAIL'}: {name}{'' if ok else f' -- {detail}'}", flush=True)
 
 
-def step(name):
+@contextmanager
+def section(name, needed=False):
+    """Goes on with the next section when this one breaks off, unless the rest needs it."""
     print(f"--- {name}", flush=True)
+    try:
+        yield
+    except Exception as e:
+        check(f"{name}: to its end", False, e)
+        traceback.print_exc()
+        try:
+            shot(f"broken-{len(results)}")
+            log = adb("logcat", "-d", "-t", "4000").decode(errors="replace").splitlines()
+            print("\n".join([l for l in log if re.search(r"Clash|AndroidRuntime: (FATAL|\\s|Caused|Process)", l)][-40:]))
+        except Exception:
+            pass
+        if needed:
+            finish()
+
+
+def finish():
+    failed = [n for n, ok in results if not ok]
+    print(f"{len(results) - len(failed)} of {len(results)} checks passed", *failed, sep="\n  ")
+    sys.exit(1 if failed else 0)
 
 
 def tcp(host="www.example.com", port=80):
@@ -117,185 +139,185 @@ def main():
     subscription = Subscription(8000)
     subscription.text = PROFILE
 
-    step("install")
-    adb("root", check=False)
-    time.sleep(3)
-    adb("wait-for-device")
-    adb("install", "-r", "-g", APK, timeout=240)
-    shell(f"appops set {PKG} ACTIVATE_VPN allow")
-    shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
-    shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
-    open_main()
-    shot("main")
+    with section("install", needed=True):
+        adb("root", check=False)
+        time.sleep(3)
+        adb("wait-for-device")
+        adb("install", "-r", "-g", APK, timeout=240)
+        shell(f"appops set {PKG} ACTIVATE_VPN allow")
+        shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
+        shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
+        open_main()
+        shot("main")
 
-    step("add the subscription")
-    shell(f"am start -W -a android.intent.action.VIEW -d 'clash://install-config?name=e2e\\&url=http%3A%2F%2F10.0.2.2%3A8000%2Fsub%3Ftoken%3De2e-sub-token' {PKG}")
-    tap("保存")
-    time.sleep(4)
-    open_main()
-    tap("配置")
-    tap("e2e")
-    time.sleep(1)
-    back()
+    with section("add the subscription", needed=True):
+        shell(f"am start -W -a android.intent.action.VIEW -d 'clash://install-config?name=e2e&url=http%3A%2F%2F10.0.2.2%3A8000%2Fsub%3Ftoken%3De2e-sub-token' {PKG}")
+        tap("保存")
+        time.sleep(4)
+        open_main()
+        tap("配置")
+        tap("e2e")
+        time.sleep(1)
+        back()
 
-    step("start")
-    tap("点此启动")
-    check("the VPN starts", wait_vpn(True), texts())
-    expect("nothing set: the subscription decides", "Taxi-JP-Reality")
+    with section("start", needed=True):
+        tap("点此启动")
+        check("the VPN starts", wait_vpn(True), texts())
+        expect("nothing set: the subscription decides", "Taxi-JP-Reality")
 
-    step("app routing")
-    open_main()
-    tap("应用分流")
-    shot("apps")
-    back()
-    open_main()
-    tap("应用分流")
-    tap("查找")
-    write("com.android.shell")
-    tap("com.android.shell")
-    options = texts()
-    shot("exits")
-    for name in ("按订阅规则", "直连", "绕过 VPN", "拒绝", "PROXY", "GOOGLE"):
-        check(f"the list of exits has {name}", name in options, options)
-    shell("input swipe 500 1500 500 500 300")
-    options = texts()
-    for name in ("VMISS", "Taxi-JP-Reality", "Taxi-JP-Tsubasa"):
-        check(f"the list of exits has {name}", name in options, options)
-    tap("VMISS")
-    time.sleep(1.5)
-    check("the row shows the exit", "VMISS" in texts(), texts())
-    shot("app-set")
-    back(2)
-    expect("app to a node", "VMISS")
+    with section("app routing"):
+        open_main()
+        tap("应用分流")
+        shot("apps")
+        back()
+        open_main()
+        tap("应用分流")
+        tap("查找")
+        write("com.android.shell")
+        tap("com.android.shell")
+        options = texts()
+        shot("exits")
+        for name in ("按订阅规则", "直连", "绕过 VPN", "拒绝", "PROXY", "GOOGLE"):
+            check(f"the list of exits has {name}", name in options, options)
+        shell("input swipe 500 1500 500 500 300")
+        options = texts()
+        for name in ("VMISS", "Taxi-JP-Reality", "Taxi-JP-Tsubasa"):
+            check(f"the list of exits has {name}", name in options, options)
+        tap("VMISS")
+        time.sleep(1.5)
+        check("the row shows the exit", "VMISS" in texts(), texts())
+        shot("app-set")
+        back(2)
+        expect("app to a node", "VMISS")
 
-    shown = set_app("直连")
-    check("the row shows direct", "直连" in shown, shown)
-    expect("app direct", "DIRECT", ("tcp",))
-    seen = len(vmiss.seen) + len(jp.seen)
-    udp()
-    check("app direct: UDP reaches no node", len(vmiss.seen) + len(jp.seen) == seen, "a node saw it")
+        shown = set_app("直连")
+        check("the row shows direct", "直连" in shown, shown)
+        expect("app direct", "DIRECT", ("tcp",))
+        seen = len(vmiss.seen) + len(jp.seen)
+        udp()
+        check("app direct: UDP reaches no node", len(vmiss.seen) + len(jp.seen) == seen, "a node saw it")
 
-    set_app("拒绝")
-    expect("app rejected", "none")
+        set_app("拒绝")
+        expect("app rejected", "none")
 
-    step("site routing")
-    set_app("直连")
-    open_main()
-    tap("网站分流")
-    tap("添加网站")
-    write("https://example.com/some/page")
-    shot("site-add")
-    tap("选择出口")
-    tap("VMISS")
-    check("the exit is taken over", need(re.compile("^出口")).text == "出口：VMISS")
-    tap(OK)
-    time.sleep(1.5)
-    shown = texts()
-    check("the site is in the list", "example.com" in shown, shown)
-    check("the groups show what is selected", any("当前 VMISS" in t for t in shown), shown)
-    shot("sites")
-    back()
-    expect("a site wins over the app's own exit", "VMISS")
-    expect("another site follows the app", "DIRECT", ("tcp",), "www.example.org")
+    with section("site routing"):
+        set_app("直连")
+        open_main()
+        tap("网站分流")
+        tap("添加网站")
+        write("https://example.com/some/page")
+        shot("site-add")
+        tap("选择出口")
+        tap("VMISS")
+        check("the exit is taken over", need(re.compile("^出口")).text == "出口：VMISS")
+        tap(OK)
+        time.sleep(1.5)
+        shown = texts()
+        check("the site is in the list", "example.com" in shown, shown)
+        check("the groups show what is selected", any("当前 VMISS" in t for t in shown), shown)
+        shot("sites")
+        back()
+        expect("a site wins over the app's own exit", "VMISS")
+        expect("another site follows the app", "DIRECT", ("tcp",), "www.example.org")
 
-    step("outside the VPN")
-    set_app("绕过 VPN", confirm=True)
-    time.sleep(3)
-    wait_vpn(True)
-    time.sleep(4)
-    expect("outside the VPN not even a site rule counts", "DIRECT", ("tcp",))
-    prefs = shell(f"grep -rl com.android.shell {DATA}/shared_prefs")
-    check("access control has the app ticked", bool(prefs.strip()), prefs)
-    set_app("VMISS")
-    wait_vpn(True)
-    time.sleep(4)
-    expect("back in the VPN", "VMISS", host="www.example.org")
-    prefs = shell(f"grep -rl com.android.shell {DATA}/shared_prefs")
-    check("access control has the tick taken off", not prefs.strip(), prefs)
+    with section("outside the VPN"):
+        set_app("绕过 VPN", confirm=True)
+        time.sleep(3)
+        wait_vpn(True)
+        time.sleep(4)
+        expect("outside the VPN not even a site rule counts", "DIRECT", ("tcp",))
+        prefs = shell(f"grep -rl com.android.shell {DATA}/shared_prefs")
+        check("access control has the app ticked", bool(prefs.strip()), prefs)
+        set_app("VMISS")
+        wait_vpn(True)
+        time.sleep(4)
+        expect("back in the VPN", "VMISS", host="www.example.org")
+        prefs = shell(f"grep -rl com.android.shell {DATA}/shared_prefs")
+        check("access control has the tick taken off", not prefs.strip(), prefs)
 
-    step("update, restart, a node that goes")
-    before = shell(f"cat {DATA}/files/routing/*.json")
-    hits = subscription.hits
-    update_profile()
-    check("the subscription is fetched again", subscription.hits > hits)
-    check("an update leaves the settings alone", shell(f"cat {DATA}/files/routing/*.json") == before)
-    check("the subscription's file has none of it", "PROCESS-NAME" not in shell(f"cat {DATA}/files/imported/*/config.yaml"))
-    expect("after the update", "VMISS", ("tcp",), "www.example.org")
+    with section("update, restart, a node that goes"):
+        before = shell(f"cat {DATA}/files/routing/*.json")
+        hits = subscription.hits
+        update_profile()
+        check("the subscription is fetched again", subscription.hits > hits)
+        check("an update leaves the settings alone", shell(f"cat {DATA}/files/routing/*.json") == before)
+        check("the subscription's file has none of it", "PROCESS-NAME" not in shell(f"cat {DATA}/files/imported/*/config.yaml"))
+        expect("after the update", "VMISS", ("tcp",), "www.example.org")
 
-    subscription.text = PROFILE.replace("VMISS", "VMISS-new")
-    update_profile()
-    expect("a renamed node: refused, not moved", "none", host="www.example.org")
-    open_main()
-    tap("应用分流")
-    shown = texts()
-    check("the page says the node is gone", any("VMISS 已不存在" in t for t in shown), shown)
-    shot("missing")
-    back()
-    subscription.text = PROFILE
-    update_profile()
-    expect("the node is back, the setting too", "VMISS", host="www.example.org")
+        subscription.text = PROFILE.replace("VMISS", "VMISS-new")
+        update_profile()
+        expect("a renamed node: refused, not moved", "none", host="www.example.org")
+        open_main()
+        tap("应用分流")
+        shown = texts()
+        check("the page says the node is gone", any("VMISS 已不存在" in t for t in shown), shown)
+        shot("missing")
+        back()
+        subscription.text = PROFILE
+        update_profile()
+        expect("the node is back, the setting too", "VMISS", host="www.example.org")
 
-    shell(f"am force-stop {PKG}")
-    wait_vpn(False)
-    open_main()
-    tap("点此启动")
-    check("starts again", wait_vpn(True))
-    expect("after a restart", "VMISS", host="www.example.org")
-    set_app("按订阅规则")
-    expect("setting taken away", "Taxi-JP-Reality", host="www.example.org")
-    set_app("VMISS")
+        shell(f"am force-stop {PKG}")
+        wait_vpn(False)
+        open_main()
+        tap("点此启动")
+        check("starts again", wait_vpn(True))
+        expect("after a restart", "VMISS", host="www.example.org")
+        set_app("按订阅规则")
+        expect("setting taken away", "Taxi-JP-Reality", host="www.example.org")
+        set_app("VMISS")
 
-    step("delay test")
-    open_main()
-    tap("代理")
-    tap("延迟测试")
-    time.sleep(8)
-    shot("delay")
-    adb("logcat", "-c", check=False)
-    back()
+    with section("delay test"):
+        open_main()
+        tap("代理")
+        tap("延迟测试")
+        time.sleep(8)
+        shot("delay")
+        adb("logcat", "-c", check=False)
+        back()
 
-    step("log")
-    open_main()
-    tap("日志")
-    tap("Clash 日志捕捉工具")
-    time.sleep(2)
-    for _ in range(3):
-        tcp("www.example.org")
-        tcp("www.example.com")
-    time.sleep(1.5)
-    shot("log")
-    tap("停止并分享")
-    text = need(re.compile("分享的日志会遮掉"))
-    shot("share")
-    check("the capture ends with sharing", text is not None)
-    log = shell(f"cat {DATA}/cache/logs/clash-*.log")
-    check("the log names app, rule and exit", re.search(r"com\.android\.shell.*www\.example\.org.*ProcessName\(com\.android\.shell\) using VMISS", log) is not None, log[-1500:])
-    buttons = [n for n in phone.screen() if n.text == "分享"]
-    shell("input tap %d %d" % buttons[-1].at)
-    time.sleep(3)
-    shot("chooser")
-    shared = shell(f"cat {DATA}/cache/share/*.txt")
-    check("the copy keeps the sites", "www.example.org" in shared, shared[-500:])
-    leaks = [s for s in ("10.0.2.2", "e2e-node-password", "e2e-user-name", "e2e-tunnel-password", "e2e-sub-token") if s in shared]
-    check("the copy has no server or password in it", not leaks, leaks)
-    options = texts()
-    target = next((t for t in ("Messaging", "Messages", "Bluetooth", "Print", "Gmail", "Drive") if t in options), None)
-    back()
-    check("closing the share sheet keeps the log", shell(f"ls {DATA}/cache/logs").strip().endswith(".log"), shell(f"ls {DATA}/cache/logs"))
-    if target:
-        tap("分享")
+    with section("log"):
+        open_main()
+        tap("日志")
+        tap("Clash 日志捕捉工具")
+        time.sleep(2)
+        for _ in range(3):
+            tcp("www.example.org")
+            tcp("www.example.com")
+        time.sleep(1.5)
+        shot("log")
+        tap("停止并分享")
+        text = need(re.compile("分享的日志会遮掉"))
+        shot("share")
+        check("the capture ends with sharing", text is not None)
+        log = shell(f"cat {DATA}/cache/logs/clash-*.log")
+        check("the log names app, rule and exit", re.search(r"com\.android\.shell.*www\.example\.org.*ProcessName\(com\.android\.shell\) using VMISS", log) is not None, log[-1500:])
         buttons = [n for n in phone.screen() if n.text == "分享"]
         shell("input tap %d %d" % buttons[-1].at)
         time.sleep(3)
-        tap(target)
-        time.sleep(3)
-        left = shell(f"ls {DATA}/cache/logs").split()
-        check("picking an app deletes the log", left and all(f.endswith(".deleted") for f in left), left)
-        check("the app still has its copy", bool(shell(f"ls {DATA}/cache/share").strip()))
-    else:
-        print("no app here takes a file:", options)
+        shot("chooser")
+        shared = shell(f"cat {DATA}/cache/share/*.txt")
+        check("the copy keeps the sites", "www.example.org" in shared, shared[-500:])
+        leaks = [s for s in ("10.0.2.2", "e2e-node-password", "e2e-user-name", "e2e-tunnel-password", "e2e-sub-token") if s in shared]
+        check("the copy has no server or password in it", not leaks, leaks)
+        options = texts()
+        target = next((t for t in ("Messaging", "Messages", "Bluetooth", "Print", "Gmail", "Drive") if t in options), None)
+        back()
+        check("closing the share sheet keeps the log", shell(f"ls {DATA}/cache/logs").strip().endswith(".log"), shell(f"ls {DATA}/cache/logs"))
+        if target:
+            tap("分享")
+            buttons = [n for n in phone.screen() if n.text == "分享"]
+            shell("input tap %d %d" % buttons[-1].at)
+            time.sleep(3)
+            tap(target)
+            time.sleep(3)
+            left = shell(f"ls {DATA}/cache/logs").split()
+            check("picking an app deletes the log", left and all(f.endswith(".deleted") for f in left), left)
+            check("the app still has its copy", bool(shell(f"ls {DATA}/cache/share").strip()))
+        else:
+            print("no app here takes a file:", options)
 
-    check("the app did not crash", "FATAL EXCEPTION" not in adb("logcat", "-d", "-b", "crash").decode(errors="replace"))
+        check("the app did not crash", "FATAL EXCEPTION" not in adb("logcat", "-d", "-b", "crash").decode(errors="replace"))
 
 
 def update_profile():
@@ -307,17 +329,5 @@ def update_profile():
     back()
 
 
-try:
-    main()
-except Exception:
-    traceback.print_exc()
-    results.append(("the test ran to its end", False))
-    try:
-        shot("failed")
-        print(adb("logcat", "-d", "-t", "150").decode(errors="replace"))
-    except Exception:
-        pass
-
-failed = [n for n, ok in results if not ok]
-print(f"{len(results) - len(failed)} of {len(results)} checks passed")
-sys.exit(1 if failed else 0)
+main()
+finish()
