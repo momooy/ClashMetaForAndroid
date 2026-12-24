@@ -530,14 +530,20 @@ def main():
             expect("the one put back", QUIC, ("tcp",))
 
         with section("another network"):
-            before = shell("dumpsys connectivity | grep 'Active default network'").strip()
-            shell("svc wifi disable")
-            time.sleep(8)
-            after = shell("dumpsys connectivity | grep 'Active default network'").strip()
-            print("networks:", before, "->", after)
-            expect("without Wi-Fi", QUIC, ("tcp",))
+            network = lambda: shell("dumpsys connectivity | grep 'Active default network'").strip().split()[-1]
+            before = network()
+            shell("svc data enable; svc wifi disable")
+            for _ in range(15):
+                time.sleep(3)
+                if network() not in (before, "none"):
+                    break
+            print("networks:", before, "->", network())
+            if network() not in (before, "none"):
+                expect("over to mobile data", QUIC, ("tcp",))
+            else:  # the emulator has not always a second one
+                expect("with no network at all", "none", ("tcp",))
             shell("svc wifi enable")
-            time.sleep(12)
+            time.sleep(15)
             expect("with Wi-Fi again", QUIC, ("tcp",))
 
         with section("the VPN off and on"):
