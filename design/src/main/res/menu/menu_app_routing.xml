@@ -16,4 +16,7 @@
     <item
         android:id="@+id/route_order"
         android:title="@string/route_order" />
+    <item
+        android:id="@+id/route_copy"
+        android:title="@string/route_copy" />
 </menu>
