@@ -1,5 +1,6 @@
 package com.github.kr328.clash
 
+import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.core.model.AppRoute
 import com.github.kr328.clash.core.model.RouteTarget
 import com.github.kr328.clash.core.model.RoutingPatch
@@ -21,11 +22,16 @@ import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.util.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
@@ -296,20 +302,39 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
         }
     }
 
-    /** Access control counts only when the VPN is set up, unlike rules. */
-    private suspend fun restartVpnIfNeeded() {
-        withContext(Dispatchers.IO) {
-            val current = service.accessControl
+    /** Leaving for another app is leaving the page too, and Android may end it there without a word. */
+    override fun onStop() {
+        super.onStop()
 
-            if (clashRunning && current != applied) {
-                stopClashService()
-                while (clashRunning) {
-                    delay(200)
-                }
-                startClashService()
-            }
-
-            applied = current
+        if (::applied.isInitialized) {
+            Global.launch { restartVpnIfNeeded() }
         }
+    }
+
+    /** Access control counts only when the VPN is set up, unlike rules. Never stops half way. */
+    private suspend fun restartVpnIfNeeded() {
+        withContext(NonCancellable + Dispatchers.IO) {
+            restarting.withLock {
+                val current = service.accessControl
+
+                if (clashRunning && current != applied) {
+                    applicationContext.stopClashService()
+                    withTimeoutOrNull(RESTART_TIMEOUT) {
+                        while (clashRunning) {
+                            delay(100)
+                        }
+                    }
+                    applicationContext.startClashService()
+                }
+
+                applied = current
+            }
+        }
+    }
+
+    companion object {
+        private const val RESTART_TIMEOUT = 10_000L
+
+        private val restarting = Mutex()
     }
 }

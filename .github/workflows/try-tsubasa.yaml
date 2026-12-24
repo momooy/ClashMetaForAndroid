@@ -26,6 +26,10 @@ jobs:
   Try:
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [routing, keeping, tools]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -82,4 +86,4 @@ jobs:
         shell: bash
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          python3 -u .github/e2e/run.py apk/*-universal-*.apk com.github.momooy.clash.tsubasa.alpha
+          python3 -u .github/e2e/run.py apk/*-universal-*.apk com.github.momooy.clash.tsubasa.alpha ${{ matrix.part }}
