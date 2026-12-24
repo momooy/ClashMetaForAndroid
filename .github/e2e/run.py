@@ -4,6 +4,7 @@ its connections are made with `nc`. Usage: run.py <apk> <package> [part]:
 the parts start afresh, so they can run side by side."""
 import re
 import shlex
+import subprocess
 import sys
 import time
 import traceback
@@ -78,6 +79,13 @@ def finish():
 def as_app(command):
     """Runs it as the shell app: adb itself is root here, which is no app."""
     return shell("su shell sh -c " + shlex.quote(command), timeout=30)
+
+
+def linger(host, port):
+    """Leaves a connection of the shell app open for a while."""
+    subprocess.Popen(["adb", "shell", "su shell sh -c " + shlex.quote(f"sleep 50 | nc {host} {port}")],
+                     stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    time.sleep(2)
 
 
 def tcp(host="www.example.com", port=80):
@@ -290,7 +298,7 @@ def main():
     if PART in ("", "tools"):
         with section("connections"):
             set_app("VMISS")
-            as_app("(sleep 50 | nc www.example.org 81 >/dev/null 2>&1 &) ; sleep 1")
+            linger("www.example.org", 81)
             open_main()
             tap("连接")
             need("www.example.org:81")
@@ -312,7 +320,7 @@ def main():
             check("the changed connection is closed", "www.example.org:81" not in shown, shown)
             back()
             expect("the site goes where the connections page sent it", "Taxi-JP-Reality", host="www.example.org")
-            as_app("(sleep 50 | nc www.example.org 82 >/dev/null 2>&1 &) ; sleep 1")
+            linger("www.example.org", 82)
             open_main()
             tap("连接")
             tap("www.example.org:82")
@@ -430,15 +438,13 @@ def main():
 
 def fill_passwords(text, count):
     time.sleep(1)
-    fields = [n for n in phone.screen() if n.cls == "android.widget.EditText"]
-    check(f"asks for a password {count} times", len(fields) == count, len(fields))
-    for n in fields:
-        shell("input tap %d %d" % n.at)
-        time.sleep(0.5)
+    fields = lambda: [n for n in phone.screen() if n.cls == "android.widget.EditText"]
+    check(f"asks for a password {count} times", len(fields()) == count, len(fields()))
+    for i in range(count):
+        # Looked up each time: the keyboard moves the dialog.
+        shell("input tap %d %d" % fields()[i].at)
+        time.sleep(1)
         write(text)
-    # Only the keyboard goes.
-    if "mInputShown=true" in shell("dumpsys input_method"):
-        back()
 
 
 def update_profile():
