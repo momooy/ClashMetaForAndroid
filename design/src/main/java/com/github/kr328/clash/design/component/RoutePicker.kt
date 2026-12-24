@@ -9,7 +9,10 @@ import com.github.kr328.clash.core.model.RouteTarget
 import com.github.kr328.clash.core.model.RoutingState
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.model.RouteChoice
+import com.github.kr328.clash.design.util.elapsedIntervalString
 import com.github.kr328.clash.design.util.layoutInflater
+import com.github.kr328.clash.design.util.toString
+import com.github.kr328.clash.service.model.Profile
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -34,7 +37,53 @@ fun RouteTarget.label(context: Context, state: RoutingState): String {
     }
 }
 
-private class Option(val choice: RouteChoice, val title: String, val summary: String)
+private class Option<T>(val choice: T, val title: String, val summary: String)
+
+/** Asks for one of [options], marking [current]. */
+private suspend fun <T : Any> Context.requestOption(title: CharSequence, options: List<Option<T>>, current: T?): T? =
+    withContext(Dispatchers.Main) {
+        val adapter = object : ArrayAdapter<Option<T>>(this@requestOption, R.layout.item_route_option, options) {
+            override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
+                val view = convertView ?: context.layoutInflater.inflate(R.layout.item_route_option, parent, false)
+                val option = options[position]
+
+                view.findViewById<TextView>(R.id.route_title).text = option.title
+                view.findViewById<TextView>(R.id.route_summary).text = option.summary
+                view.findViewById<View>(R.id.route_check).visibility =
+                    if (option.choice == current) View.VISIBLE else View.INVISIBLE
+
+                return view
+            }
+        }
+
+        suspendCancellableCoroutine { ctx ->
+            val dialog = MaterialAlertDialogBuilder(this@requestOption)
+                .setTitle(title)
+                .setAdapter(adapter) { _, index -> if (!ctx.isCompleted) ctx.resume(options[index].choice) }
+                .setNegativeButton(R.string.cancel) { _, _ -> }
+                .setOnDismissListener { if (!ctx.isCompleted) ctx.resume(null) }
+                .create()
+
+            ctx.invokeOnCancellation { dialog.dismiss() }
+
+            dialog.show()
+        }
+    }
+
+/** Asks for one of [profiles]. Two can have the same name, so it says when each was updated too. */
+suspend fun Context.requestProfileChoice(title: CharSequence, profiles: List<Profile>): Profile? {
+    val now = System.currentTimeMillis()
+
+    return requestOption(
+        title,
+        profiles.map {
+            val age = (now - it.updatedAt).elapsedIntervalString(this)
+
+            Option(it, it.name, getString(R.string.format_route_site, it.type.toString(this), age))
+        },
+        null,
+    )
+}
 
 /**
  * Asks where an app or a site is to go, listing what the active profile really
@@ -47,8 +96,8 @@ suspend fun Context.requestRouteChoice(
     bypassSummary: CharSequence? = null,
     directSummary: CharSequence = getString(R.string.route_direct_summary),
     allowFollow: Boolean = true,
-): RouteChoice? = withContext(Dispatchers.Main) {
-    val options = buildList {
+): RouteChoice? {
+    val options = buildList<Option<RouteChoice>> {
         if (allowFollow) {
             add(Option(RouteChoice.Follow, getString(R.string.route_follow), getString(R.string.route_follow_summary)))
         }
@@ -70,32 +119,7 @@ suspend fun Context.requestRouteChoice(
         }
     }
 
-    val adapter = object : ArrayAdapter<Option>(this@requestRouteChoice, R.layout.item_route_option, options) {
-        override fun getView(position: Int, convertView: View?, parent: ViewGroup): View {
-            val view = convertView ?: context.layoutInflater.inflate(R.layout.item_route_option, parent, false)
-            val option = options[position]
-
-            view.findViewById<TextView>(R.id.route_title).text = option.title
-            view.findViewById<TextView>(R.id.route_summary).text = option.summary
-            view.findViewById<View>(R.id.route_check).visibility =
-                if (option.choice == current) View.VISIBLE else View.INVISIBLE
-
-            return view
-        }
-    }
-
-    suspendCancellableCoroutine { ctx ->
-        val dialog = MaterialAlertDialogBuilder(this@requestRouteChoice)
-            .setTitle(title)
-            .setAdapter(adapter) { _, index -> if (!ctx.isCompleted) ctx.resume(options[index].choice) }
-            .setNegativeButton(R.string.cancel) { _, _ -> }
-            .setOnDismissListener { if (!ctx.isCompleted) ctx.resume(null) }
-            .create()
-
-        ctx.invokeOnCancellation { dialog.dismiss() }
-
-        dialog.show()
-    }
+    return requestOption(title, options, current)
 }
 
 /** Says in which order rules are looked at, with the subscription's rules that stay in front. */

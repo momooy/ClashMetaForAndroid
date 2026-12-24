@@ -235,6 +235,25 @@ def set_app(exit_text, confirm=False, leave="home"):
     return shown
 
 
+def find_below(what):
+    if find(what, 2) is None:
+        shell("input swipe 500 1500 500 500 300")
+    return find(what, 3) is not None
+
+
+def add_site(site, exit_text):
+    open_main()
+    tap("网站分流")
+    tap("添加网站")
+    write(site)
+    tap("选择出口")
+    find_below(exit_text)
+    tap(exit_text)
+    tap(OK)
+    time.sleep(1.5)
+    back()
+
+
 def running():
     return re.search(r"\btun\d", shell("ip -o link")) is not None  # and not tunl0
 
@@ -277,6 +296,9 @@ def main():
     vmiss, jp = Exit("VMISS", 1081), Exit("Taxi-JP-Reality", 1082)
     subscription = Subscription(8000)
     subscription.text = NODES if PART == "nodes" else PROFILE
+    # Another provider's: the same node goes by another name.
+    second = Subscription(8001)
+    second.text = PROFILE.replace("VMISS", "Tokyo")
 
     with section("install", needed=True):
         adb("root", check=False)
@@ -417,6 +439,93 @@ def main():
             prefs = shell(f"grep -rl com.android.shell {DATA}/shared_prefs")
             check("access control has the tick taken off", not prefs.strip(), prefs)
 
+    if PART in ("", "copying"):
+        with section("copying the settings to another profile"):
+            def files():
+                return {n: shell(f"cat {DATA}/files/routing/{n}") for n in shell(f"ls {DATA}/files/routing").split()}
+
+            def copy_to(name):
+                open_main()
+                tap("应用分流")
+                tap("更多")
+                tap("拷贝到其他配置")
+                if name:
+                    tap(name)
+                    time.sleep(1.5)
+
+            def choose(name):
+                open_main()
+                tap("配置")
+                tap(name)
+                time.sleep(1)
+                back()
+                time.sleep(3)
+
+            set_app("VMISS")
+            add_site("example.com", "Taxi-JP-Reality")
+            before = files()
+            check("one profile has settings", len(before) == 1, before)
+            copy_to(None)
+            check("without another profile it says so", find("还没有其他配置，请先添加并保存新订阅", 5) is not None, texts())
+
+            shell(f"am start -W -a android.intent.action.VIEW -d 'clash://install-config?name=second&url=http%3A%2F%2F10.0.2.2%3A8001%2Fsub' {PKG}")
+            tap("保存")
+            time.sleep(4)
+            copy_to("second")
+            shown = texts()
+            shot("copy")
+            check("it says what is copied and where", "拷贝到「second」" in shown and any("会拷贝 1 个应用的设置" in t for t in shown), shown)
+            check("the site goes along", need(re.compile("^网站分流也拷贝（1 条）")).checked, shown)
+            row = "VMISS（1 个应用）→ %s"
+            check("the node it lacks is named", row % "选择出口" in shown, shown)
+            check("the one it has is not", not any("Taxi-JP-Reality" in t for t in shown), shown)
+            check("there is no copying before one is chosen", not need("拷贝").enabled)
+            tap(row % "选择出口")
+            shown = texts()
+            check("the exits are the other profile's", "Tokyo" in shown or find_below("Tokyo"), shown)
+            tap("Tokyo")
+            time.sleep(1)
+            check("the replacement is shown", find(row % "Tokyo", 5) is not None, texts())
+            shot("copy-chosen")
+            tap("拷贝")
+            check("it says that it is done", find("已拷贝到「second」，切换到那个配置后生效", 5) is not None, texts())
+
+            after = files()
+            added = [n for n in after if n not in before]
+            check("this profile's settings are as they were", all(after.get(n) == t for n, t in before.items()), after)
+            check("the other one has its own", len(added) == 1, after)
+            copied = json.loads(after[added[0]])
+            check("the app goes to the replacement", copied["apps"]["com.android.shell"]["target"] == {"type": "proxy", "name": "Tokyo"}, copied)
+            check("the site keeps its exit", [(s["value"], s["target"]["name"]) for s in copied["sites"]] == [("example.com", "Taxi-JP-Reality")], copied)
+            expect("this profile still decides", "VMISS", ("tcp",), "www.example.org")
+
+            choose("second")
+            expect("the other profile: the app", "VMISS", host="www.example.org")  # the exit on that port
+            expect("the other profile: the site", "Taxi-JP-Reality")
+            open_main()
+            tap("应用分流")
+            check("its page shows the replacement", "Tokyo" in texts(), texts())
+
+            choose("e2e")
+            set_app("直连")
+            before = files()
+            copy_to("second")
+            shown = texts()
+            shot("copy-again")
+            check("it says what changes there", any("那里已经设了 1 个应用，其中 1 个会被改掉" in t for t in shown), shown)
+            check("and what does not", any("那里已经有 1 条网站规则，其中 0 条会被改掉" in t for t in shown), shown)
+            check("nothing is missing now", not any("那里没有这些出口" in t for t in shown) and need("拷贝").enabled, shown)
+            tap("取消")
+            time.sleep(1.5)
+            check("cancelling changes nothing", files() == before, files())
+            copy_to("second")
+            tap(re.compile("^网站分流也拷贝"))
+            tap("拷贝")
+            time.sleep(1.5)
+            copied = json.loads(files()[added[0]])
+            check("the app is changed there", copied["apps"]["com.android.shell"]["target"]["type"] == "direct", copied)
+            check("the site there stays", len(copied["sites"]) == 1, copied)
+
     if PART in ("", "keeping"):
         with section("update, restart, a node that goes"):
             set_app("VMISS")
@@ -452,10 +561,10 @@ def main():
             set_app("VMISS")
 
     if PART == "nodes":
-        first = TsubasaExit(JP, 15300, "e2e-tunnel-password-a")
-        second = TsubasaExit(QUIC, 443, "e2e-tunnel-password-b", "quic")
-        first.start()
-        second.start()
+        exit_a = TsubasaExit(JP, 15300, "e2e-tunnel-password-a")
+        exit_b = TsubasaExit(QUIC, 443, "e2e-tunnel-password-b", "quic")
+        exit_a.start()
+        exit_b.start()
 
         with section("two tsubasa nodes"):
             check("both listen", listens(7899) and listens(7900), shell("cat /proc/net/tcp"))
@@ -466,7 +575,7 @@ def main():
             hits = subscription.hits
             choose(3)
             expect("the second, chosen on the proxies page", QUIC)
-            check("its exit was asked", any(l.startswith("dial tcp www.example.com:80") for l in second.seen), second.seen)
+            check("its exit was asked", any(l.startswith("dial tcp www.example.com:80") for l in exit_b.seen), exit_b.seen)
             choose(0)
             expect("and back", JP, ("tcp",))
             check("the VPN is the same and nothing was fetched again",
@@ -491,14 +600,14 @@ def main():
             expect("it comes back when it is used", QUIC, ("tcp",))
 
         with section("one node fails, the other does not"):
-            second.stop()
+            exit_b.stop()
             expect("the dead one carries nothing, by no other way", "none", ("tcp",))
             set_app("VMISS")
             expect("a plain node beside it", "VMISS", ("tcp",))
             set_app("按订阅规则")
             choose(0)
             expect("the other tsubasa node", JP, ("tcp",))
-            second.start()
+            exit_b.start()
             time.sleep(12)
             choose(3)
             expect("it is back, by itself", QUIC, ("tcp",))
