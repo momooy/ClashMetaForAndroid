@@ -404,6 +404,8 @@
     <string name="route_filter">Filter by exit</string>
     <string name="route_filter_all">All apps</string>
     <string name="route_filter_changed">With a setting</string>
+    <string name="route_filter_unset">Without a setting</string>
+    <string name="route_filter_left">Set. It no longer fits the filter, so it has left the list</string>
     <string name="route_filter_broken">Not working</string>
     <string name="route_select">Set several apps</string>
     <string name="route_select_all">Select all shown</string>

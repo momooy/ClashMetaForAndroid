@@ -25,6 +25,7 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
     private sealed class Filter {
         object All : Filter()
         object Changed : Filter()
+        object Unset : Filter()
         object Bypassed : Filter()
         object Broken : Filter()
         data class To(val target: RouteTarget) : Filter()
@@ -85,7 +86,12 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
                 stopSelecting()
                 reload()
 
-                if (message.isNotEmpty()) showToast(message, ToastDuration.Long)
+                when {
+                    message.isNotEmpty() -> showToast(message, ToastDuration.Long)
+                    // Its row is gone now, which should not look like a mistake.
+                    !shownPackages.containsAll(request.packages) ->
+                        showToast(R.string.route_filter_left, ToastDuration.Long)
+                }
             }
             is AppRoutingDesign.Request.ShowSystemApps -> {
                 uiStore.accessControlSystemApp = request.show
@@ -103,6 +109,7 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
         val options = listOf(
             Filter.All to getString(R.string.route_filter_all),
             Filter.Changed to getString(R.string.route_filter_changed),
+            Filter.Unset to getString(R.string.route_filter_unset),
             Filter.Bypassed to getString(R.string.route_bypass),
             Filter.Broken to getString(R.string.route_filter_broken),
         ) + targets.map {
@@ -133,6 +140,7 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
     }
 
     private var filterName: String = ""
+    private var shownPackages: Set<String> = emptySet()
 
     private suspend fun AppRoutingDesign.show(name: String = filterName) {
         filterName = name
@@ -145,16 +153,20 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
             )
         }
         val system = editor.installed.filter { it.system }.map { it.info.packageName }.toSet()
+        val listed = { item: AppRouteItem -> uiStore.accessControlSystemApp || item.packageName !in system }
         val shown = all.filter {
             when (val f = filter) {
                 // A system app with a setting is always there to be seen.
-                Filter.All -> uiStore.accessControlSystemApp || it.packageName !in system || it.target != null
+                Filter.All -> listed(it) || it.target != null
+                Filter.Unset -> listed(it) && it.status == RouteStatus.Follow
                 Filter.Changed -> it.status != RouteStatus.Follow
                 Filter.Bypassed -> it.bypassed
                 Filter.Broken -> it.status == RouteStatus.Broken
                 is Filter.To -> it.target == f.target && !it.bypassed
             }
         }
+
+        shownPackages = shown.map { it.packageName }.toSet()
 
         patchItems(
             all,

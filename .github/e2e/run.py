@@ -309,6 +309,44 @@ def main():
             expect("another site follows the app", "DIRECT", ("tcp",), "www.example.org")
 
     if PART in ("", "routing"):
+        with section("filter"):
+            def filtered(name):
+                tap("更多")
+                tap("按出口筛选")
+                tap(name)
+                time.sleep(1.5)
+                return texts()
+
+            set_app("VMISS")
+            open_main()
+            tap("应用分流")
+            check("with a setting", "com.android.shell" in "".join(filtered("已设置的")) or "Shell" in texts(), texts())
+            shown = filtered("未设置的")
+            shot("unset")
+            check("without: no system apps unless they are shown", "Shell" not in shown and "按订阅规则" not in shown, shown)
+            tap("更多")
+            tap("显示系统应用")
+            time.sleep(1.5)
+            shown = texts()
+            shot("unset-system")
+            check("without: only those", "应用分流：未设置的" in shown and "按订阅规则" in shown and "VMISS" not in shown, shown)
+            # One that shares its identity with no other is set alone.
+            rows = [shown[i - 1] for i, t in enumerate(shown) if t == "按订阅规则"]
+            first = next(name for name in rows if "sharedUser" not in shell(f"dumpsys package {name}"))
+            tap(first)
+            tap("直连")
+            check("it says why the row is gone", find("已设置，不再符合当前的筛选，所以不在列表里了", 5) is not None, texts())
+            check("and it is", first not in texts(), (first, texts()))
+            check("it is among those with a setting", first in filtered("已设置的"), texts())
+            tap(first)
+            tap("按订阅规则")
+            time.sleep(1)
+            filtered("全部应用")
+            tap("更多")
+            tap("显示系统应用")
+            back()
+
+    if PART in ("", "routing"):
         with section("outside the VPN"):
             set_app("绕过 VPN", confirm=True)
             time.sleep(3)
@@ -740,7 +778,10 @@ def main():
             else:
                 print("no app here takes a file:", options)
 
-    check("the app did not crash", "FATAL EXCEPTION" not in adb("logcat", "-d", "-b", "crash").decode(errors="replace"))
+    # Other processes crash too, such as the one that reads the screen.
+    crashes = re.findall(r"Process: (%s\S*)" % re.escape(PKG), adb("logcat", "-d", "-b", "crash").decode(errors="replace"))
+    native = "Fatal signal" in "".join(l for l in adb("logcat", "-d").decode(errors="replace").splitlines() if ".tsubasa" in l)
+    check("the app did not crash", not crashes and not native, crashes)
 
 
 def fill_passwords(text, count):

@@ -313,6 +313,8 @@
     <string name="route_filter">按出口筛选</string>
     <string name="route_filter_all">全部应用</string>
     <string name="route_filter_changed">已设置的</string>
+    <string name="route_filter_unset">未设置的</string>
+    <string name="route_filter_left">已设置，不再符合当前的筛选，所以不在列表里了</string>
     <string name="route_filter_broken">已失效的</string>
     <string name="route_select">批量设置</string>
     <string name="route_select_all">选中当前列表全部</string>

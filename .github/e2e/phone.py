@@ -31,8 +31,8 @@ class Node:
 def screen():
     for _ in range(5):
         # It writes nothing while the screen keeps changing.
-        shell("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml")
-        text = adb("exec-out", "cat", "/sdcard/w.xml", check=False).decode(errors="replace")
+        shell("rm -f /data/local/tmp/w.xml; uiautomator dump /data/local/tmp/w.xml")
+        text = adb("exec-out", "cat", "/data/local/tmp/w.xml", check=False).decode(errors="replace")
         try:
             return [Node(e) for e in ET.fromstring(text).iter("node")]
         except ET.ParseError:
