@@ -25,6 +25,8 @@ class LogRedactor(secrets: List<String>) {
         result = uuid.replace(result, MASK)
         // The path and the query of a link may be all it takes to read a subscription.
         result = link.replace(result) { "${it.groupValues[1]}${it.groupValues[2]}/$MASK" }
+        // What a hidden name was looked up as.
+        result = resolved.replace(result) { "${it.groupValues[1]}$MASK" }
         // An address being connected to is a node's, or that of a site the line names anyway.
         result = dialed.replace(result) { "${it.groupValues[1]}$MASK:${it.groupValues[3]}" }
         result = named.replace(result) { "${it.groupValues[1]}$MASK" }
@@ -40,7 +42,8 @@ class LogRedactor(secrets: List<String>) {
 
         private val uuid = Regex("[0-9A-Fa-f]{8}(-[0-9A-Fa-f]{4}){3}-[0-9A-Fa-f]{12}")
         private val link = Regex("([A-Za-z][A-Za-z0-9+.-]*://)(?:[^\\s/@\"']*@)?([^\\s/?#\"',\\]]+)[/?#][^\\s\"',\\]]+")
-        private val dialed = Regex("((?:dial|connect|read|write|lookup|exit|server)\\b[^\\n]{0,40}?|->|via )$ADDRESS:(\\d{1,5})")
+        private val dialed = Regex("((?:dial|connect|listen) (?:tcp|udp)[46]? |->)$ADDRESS:(\\d{1,5})")
+        private val resolved = Regex("(\\*\\*\\*\\S* --> )(?:\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9A-Fa-f:]*:[0-9A-Fa-f:]+)")
         private val named = Regex(
             "((?:password|passwd|psk|uuid|token|secret|private-key|public-key|short-id)[\"']?\\s*[:=]\\s*[\"']?)[^\\s\"',}]+",
             RegexOption.IGNORE_CASE

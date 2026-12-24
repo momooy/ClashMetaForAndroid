@@ -442,6 +442,7 @@
     <string name="delay_test_one_tips">Press and hold a node to test only that one</string>
 
     <!-- Sharing a log -->
+    <string name="log_stop">Stop and share</string>
     <string name="log_share">Share</string>
     <string name="log_share_text">The log goes out without your server addresses, passwords, UUIDs and subscription links. Sites that were opened stay in it, as routing cannot be checked without them: mind who you send it to.\n\nOnce you have picked an app the log is deleted here.</string>
     <string name="log_share_header">Server addresses, passwords, UUIDs and subscription links are hidden as ***</string>

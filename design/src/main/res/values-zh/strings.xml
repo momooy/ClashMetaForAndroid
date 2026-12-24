@@ -351,6 +351,7 @@
     <string name="delay_test_one_tips">长按节点可以只测这一个</string>
 
     <!-- Sharing a log -->
+    <string name="log_stop">停止并分享</string>
     <string name="log_share">分享</string>
     <string name="log_share_text">分享的日志会遮掉你的服务器地址、密码、UUID 和订阅链接。访问过的网站域名会保留，否则没法排查分流问题，发给别人前请留意。\n\n选好要发送的应用后，这里的日志会自动删除。</string>
     <string name="log_share_header">服务器地址、密码、UUID 和订阅链接已用 *** 遮掉</string>

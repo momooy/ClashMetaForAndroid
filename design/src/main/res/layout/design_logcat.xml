@@ -100,7 +100,7 @@
                         android:layout_marginStart="@dimen/item_tailing_margin"
                         android:background="?selectableItemBackgroundBorderless"
                         android:clickable="true"
-                        android:contentDescription="@string/close"
+                        android:contentDescription="@string/log_stop"
                         android:focusable="true"
                         android:onClick="@{() -> self.requests.offer(Request.Close)}"
                         android:padding="@dimen/toolbar_image_action_padding"

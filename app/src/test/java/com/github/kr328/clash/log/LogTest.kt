@@ -19,7 +19,8 @@ class LogTest {
             "[TCP] dial VMISS (match ProcessName/com.a) 172.19.0.1:4000(com.a) --> www.example.org:443 error: node.example.net:443 connect error: dial tcp 198.51.100.7:443: i/o timeout"
                     to "[TCP] dial VMISS (match ProcessName/com.a) 172.19.0.1:4000(com.a) --> www.example.org:443 error: ***:443 connect error: dial tcp ***:443: i/o timeout",
             "[TSUBASA] exit 203.0.113.45:15300 is up" to "[TSUBASA] exit *** is up",
-            "read tcp 10.0.0.2:5000->198.51.100.7:443: reset" to "read tcp ***:5000->***:443: reset",
+            "read tcp 10.0.0.2:5000->198.51.100.7:443: reset" to "read tcp 10.0.0.2:5000->***:443: reset",
+            "[DNS] node.example.net --> 198.51.100.7" to "[DNS] *** --> ***",
             "auth with TUNNEL PASS.WORD failed" to "auth with *** failed",
             "user 01234567-89ab-cdef-0123-456789abcdef" to "user ***",
             "Get \"https://sub.example.net/s/abcdef?token=1\": EOF" to "Get \"***\": EOF",
