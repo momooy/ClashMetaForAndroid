@@ -105,8 +105,24 @@ jobs:
           mkdir -p .signing
           key=.signing/tsubasa.keystore
           if [ -n "$KEYSTORE_BASE64" ]; then
-            printf %s "$KEYSTORE_BASE64" | base64 -d > "$key"
-            password=$KEYSTORE_PASSWORD
+            # Pasting easily adds a line break or a space.
+            password=$(printf %s "$KEYSTORE_PASSWORD" | tr -d '[:space:]')
+            if [ -z "$password" ]; then
+              echo "::error::The secret TSUBASA_KEYSTORE_PASSWORD is missing."
+              exit 1
+            fi
+            echo "::add-mask::$password"
+            printf %s "$KEYSTORE_BASE64" | tr -d '[:space:]' | base64 -d > "$key" 2>/dev/null || true
+            # It begins with its own length: 30 82 and two bytes.
+            read -r a b c d < <(od -An -tu1 -N4 "$key"; echo)
+            if [ "$a $b" != "48 130" ] || [ $((c * 256 + d + 4)) != "$(stat -c %s "$key")" ]; then
+              echo "::error::The secret TSUBASA_KEYSTORE_BASE64 is not a whole keystore: it was cut off, or the two secrets are swapped."
+              exit 1
+            fi
+            if ! keytool -list -keystore "$key" -storepass "$password" >/dev/null 2>&1; then
+              echo "::error::The password in TSUBASA_KEYSTORE_PASSWORD does not open the keystore."
+              exit 1
+            fi
             echo "The key is the one in the repository's secrets."
           else
             password=android

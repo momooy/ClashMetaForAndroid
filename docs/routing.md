@@ -78,15 +78,23 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 
 安卓只允许同一密钥签名的 APK 覆盖安装，密钥丢了就只能卸载重装。工作流先用仓库 secret，没有时用 Actions 缓存里的密钥；缓存一周没有编译就会被清掉，所以应当设置 secret。只需做一次：
 
-1. 在自己的电脑上生成（会提示输入密码，`keytool` 随 JDK 安装）：
+1. 在自己的电脑上，整段粘贴运行（Linux，只用系统自带的 `openssl`，密码自动生成）：
 
    ```
-   keytool -genkeypair -keystore tsubasa.keystore -storetype PKCS12 -alias tsubasa -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Clash Tsubasa"
-   base64 -w0 tsubasa.keystore
+   (
+   umask 077
+   openssl rand -hex 16 | tr -d '\n' > tsubasa-password.txt
+   openssl req -x509 -newkey rsa:2048 -nodes -keyout tmp-key.pem -out tmp-cert.pem -days 10950 -subj "/CN=Clash Tsubasa"
+   openssl pkcs12 -export -inkey tmp-key.pem -in tmp-cert.pem -name tsubasa -out tsubasa.keystore -passout file:tsubasa-password.txt
+   rm tmp-key.pem tmp-cert.pem
+   base64 -w0 tsubasa.keystore > tsubasa-base64.txt
+   )
    ```
 
-2. 打开仓库的 Settings → Secrets and variables → Actions，新建两个 secret：`TSUBASA_KEYSTORE_BASE64`（上面第二条命令的输出）和 `TSUBASA_KEYSTORE_PASSWORD`（刚才输入的密码）。
-3. 把 `tsubasa.keystore` 和密码另存一份。GitHub 不会再把 secret 显示出来。
+2. 打开仓库的 Settings → Secrets and variables → Actions，新建两个 secret：`TSUBASA_KEYSTORE_BASE64` 填 `tsubasa-base64.txt` 的内容，`TSUBASA_KEYSTORE_PASSWORD` 填 `tsubasa-password.txt` 的内容。
+3. 把 `tsubasa.keystore` 和 `tsubasa-password.txt` 另存一份。GitHub 不会再把 secret 显示出来。不要把这些文件放进仓库。
+
+装了 JDK 也可以用 `keytool` 生成 PKCS12 密钥库，存储密码和密钥密码要相同。secret 填错时，编译会停在「Signing key」一步并说明是哪一个。
 
 别名必须是 `tsubasa`。密钥不要提交到仓库：仓库是公开的。每次编译的「Identify the APKs」一步会列出 APK 的 SHA-256、包名和签名证书指纹，指纹不变就能覆盖安装。
 
