@@ -125,6 +125,12 @@ object Clash {
         }
     }
 
+    fun testProxy(group: String, name: String): CompletableDeferred<Unit> {
+        return CompletableDeferred<Unit>().apply {
+            Bridge.nativeTestProxy(this, group, name)
+        }
+    }
+
     fun healthCheckAll() {
         Bridge.nativeHealthCheckAll()
     }
@@ -169,6 +175,24 @@ object Clash {
         return CompletableDeferred<Unit>().apply {
             Bridge.nativeLoad(this, path.absolutePath)
         }
+    }
+
+    /** What rules of the profile in [path] can use, whether or not the core runs it. */
+    fun queryRouting(path: File): RoutingInfo {
+        val response = RoutingJson.decodeFromString(
+            RoutingInfoResponse.serializer(),
+            Bridge.nativeQueryRouting(path.absolutePath)
+        )
+
+        return response.info ?: throw ClashException(response.error ?: "Unknown")
+    }
+
+    /** What a log of the profile in [path] must not be passed on with, the longest first. */
+    fun querySecrets(path: File): List<String> {
+        return Json.Default.decodeFromString(
+            ListSerializer(String.serializer()),
+            Bridge.nativeQuerySecrets(path.absolutePath)
+        )
     }
 
     fun queryProviders(): List<Provider> {

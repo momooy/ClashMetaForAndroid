@@ -4,14 +4,20 @@ import android.content.Context
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.*
+import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
+import com.github.kr328.clash.service.store.RoutingStore
 import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.serialization.builtins.ListSerializer
+import kotlinx.serialization.builtins.serializer
+import java.util.*
 
 class ClashManager(private val context: Context) : IClashManager,
     CoroutineScope by CoroutineScope(Dispatchers.IO) {
@@ -46,6 +52,70 @@ class ClashManager(private val context: Context) : IClashManager,
         return Clash.queryOverride(slot)
     }
 
+    override suspend fun queryRouting(): String {
+        return RoutingJson.encodeToString(RoutingState.serializer(), queryRoutingState())
+    }
+
+    private suspend fun queryRoutingState(): RoutingState {
+        val active = store.activeProfile?.let { ImportedDao().queryByUUID(it) } ?: return RoutingState()
+        val loaded = RoutingStore(context).load(active.uuid)
+        val state = RoutingState(
+            profile = active.uuid.toString(),
+            profileName = active.name,
+            settings = loaded.settings,
+            damaged = loaded.damaged,
+        )
+
+        active.ageSecretKey?.takeIf { it.isNotBlank() }?.let(Clash::setAgeSecretKey)
+
+        val info = try {
+            Clash.queryRouting(context.importedDir.resolve(active.uuid.toString()))
+        } catch (e: Exception) {
+            return state.copy(error = e.message ?: "Unknown")
+        }
+
+        val running = StatusProvider.serviceRunning && StatusProvider.currentProfile == active.name
+        val selections = SelectionDao().querySelections(active.uuid).associate { it.proxy to it.selected }
+        val names = info.targets.map { it.name }.toSet()
+
+        return state.copy(
+            info = info.copy(
+                mode = if (running) Clash.queryTunnelState().mode.name.lowercase() else info.mode,
+                targets = info.targets.map {
+                    if (!it.isGroup) return@map it
+
+                    val now = if (running) Clash.queryGroup(it.name, ProxySort.Default).now else null
+
+                    it.copy(now = now?.ifEmpty { null } ?: selections[it.name]?.takeIf(names::contains) ?: it.now)
+                }
+            )
+        )
+    }
+
+    override fun patchRouting(profile: String, patch: String) {
+        RoutingStore(context).patch(
+            UUID.fromString(profile),
+            RoutingJson.decodeFromString(RoutingPatch.serializer(), patch)
+        )
+
+        // Has the running profile loaded again, with everything it had selected.
+        context.sendOverrideChanged()
+    }
+
+    override suspend fun querySecrets(): String {
+        val secrets = ImportedDao().queryAllUUIDs().flatMap { uuid ->
+            val imported = ImportedDao().queryByUUID(uuid) ?: return@flatMap emptyList()
+
+            Clash.querySecrets(context.importedDir.resolve(uuid.toString())) +
+                    listOf(imported.source, imported.ageSecretKey.orEmpty())
+        }
+
+        return RoutingJson.encodeToString(
+            ListSerializer(String.serializer()),
+            secrets.filter { it.length >= 4 }.distinct().sortedByDescending { it.length }
+        )
+    }
+
     override fun patchSelector(group: String, name: String): Boolean {
         return Clash.patchSelector(group, name).also {
             val current = store.activeProfile ?: return@also
@@ -70,6 +140,10 @@ class ClashManager(private val context: Context) : IClashManager,
 
     override suspend fun healthCheck(group: String) {
         return Clash.healthCheck(group).await()
+    }
+
+    override suspend fun testProxy(group: String, name: String) {
+        return Clash.testProxy(group, name).await()
     }
 
     override suspend fun updateProvider(type: Provider.Type, name: String) {

@@ -17,12 +17,17 @@ concurrency:
   group: build-tsubasa-${{ github.ref }}
   cancel-in-progress: true
 
+permissions:
+  contents: read
+
 jobs:
   BuildTsubasa:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v6
+        with:
+          persist-credentials: false
 
       - name: Checkout submodules
         run: git submodule update --init --recursive --force
@@ -74,13 +79,59 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-go127-
 
-      # One signing key from build to build, so that a new APK installs over
-      # the last one and keeps its profiles.
-      - name: Keep the debug signing key
-        uses: actions/cache@v5
+      # One signing key from build to build, so that a new APK installs over the
+      # last one and keeps its profiles. docs/routing.md says how to make the
+      # secret; a pull request from a fork gets neither the secret nor a build.
+      # Without the secret the key lives in the cache only, which GitHub drops
+      # after a week without a build: the next APK then needs a reinstall.
+      - name: Find the signing key in the cache
+        id: keycache
+        uses: actions/cache/restore@v5
         with:
-          path: ~/.android/debug.keystore
-          key: tsubasa-debug-keystore-v1
+          path: .signing/tsubasa.keystore
+          key: tsubasa-signing-key-v2
+
+      - name: Signing key
+        id: key
+        env:
+          KEYSTORE_BASE64: ${{ secrets.TSUBASA_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.TSUBASA_KEYSTORE_PASSWORD }}
+        run: |
+          umask 077
+          mkdir -p .signing
+          key=.signing/tsubasa.keystore
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            printf %s "$KEYSTORE_BASE64" | base64 -d > "$key"
+            password=$KEYSTORE_PASSWORD
+            echo "The key is the one in the repository's secrets."
+          else
+            password=android
+            if [ -s "$key" ]; then
+              echo "The key is the one in the cache."
+            else
+              keytool -genkeypair -keystore "$key" -storetype PKCS12 -storepass "$password" -alias tsubasa \
+                -keyalg RSA -keysize 2048 -validity 10950 -dname "CN=Clash Tsubasa"
+              echo "save=true" >> "$GITHUB_OUTPUT"
+              echo "The key is a new one."
+            fi
+            echo "::warning::The signing key is kept in the cache only. Set the secret TSUBASA_KEYSTORE_BASE64 (docs/routing.md)."
+          fi
+          keytool -list -keystore "$key" -storepass "$password" -alias tsubasa >/dev/null
+          # The build signs with release.keystore as signing.properties says.
+          cp "$key" release.keystore
+          {
+            echo "keystore.password=$password"
+            echo "key.alias=tsubasa"
+            echo "key.password=$password"
+          } > signing.properties
+
+      # At once, not when the job ends: a failed build must not lose a new key.
+      - name: Keep a new signing key
+        if: steps.key.outputs.save == 'true'
+        uses: actions/cache/save@v5
+        with:
+          path: .signing/tsubasa.keystore
+          key: tsubasa-signing-key-v2
 
       - name: Update CA
         run: |
@@ -92,8 +143,29 @@ jobs:
       - name: Application id
         run: echo "custom.application.id=com.github.momooy.clash.tsubasa" >> local.properties
 
+      # The rules a phone gets, run in the real core.
+      - name: Test the core
+        working-directory: core/src/foss/golang
+        shell: bash
+        run: go test -count=1 -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel 2>&1 | grep -v '^time='
+
       - name: Build
-        run: ./gradlew --no-daemon app:assembleAlphaRelease
+        run: >
+          ./gradlew --no-daemon
+          core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
+          app:assembleAlphaRelease
+
+      # Which key signed what, to compare with the APK on the phone. These are
+      # fingerprints of the public certificate and tell nothing about the key.
+      - name: Identify the APKs
+        run: |
+          tools=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)
+          for apk in app/build/outputs/apk/alpha/release/*-arm64-v8a-*.apk app/build/outputs/apk/alpha/release/*-universal-*.apk; do
+            echo "== $(basename "$apk")"
+            sha256sum "$apk" | cut -d' ' -f1
+            "$tools/aapt2" dump badging "$apk" | head -1
+            "$tools/apksigner" verify --print-certs "$apk" | grep 'SHA-256'
+          done | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Upload APK (arm64-v8a)
         uses: actions/upload-artifact@v7

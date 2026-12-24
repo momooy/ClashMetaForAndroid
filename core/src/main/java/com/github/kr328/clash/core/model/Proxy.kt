@@ -11,6 +11,7 @@ data class Proxy(
     val title: String,
     val subtitle: String,
     val type: String,
+    /** Milliseconds, or one of the values below when there is no number. */
     val delay: Int,
     var isGroup: Boolean,
 ) : Parcelable {
@@ -23,6 +24,9 @@ data class Proxy(
     }
 
     companion object CREATOR : Parcelable.Creator<Proxy> {
+        const val DELAY_FAILED = -1
+        const val DELAY_TESTING = -2
+
         override fun createFromParcel(parcel: Parcel): Proxy {
             return Parcelizer.decodeFromParcel(serializer(), parcel)
         }

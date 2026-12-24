@@ -13,9 +13,19 @@ interface IClashManager {
     fun queryConfiguration(): UiConfiguration
     fun queryProviders(): ProviderList
 
+    /** A [RoutingState] of the active profile, as JSON. */
+    suspend fun queryRouting(): String
+
+    /** Applies a [RoutingPatch], as JSON, to the settings of [profile], and loads them if it runs. */
+    fun patchRouting(profile: String, patch: String)
+
+    /** What a log must not be passed on with, as a JSON list. */
+    suspend fun querySecrets(): String
+
     fun patchSelector(group: String, name: String): Boolean
 
     suspend fun healthCheck(group: String)
+    suspend fun testProxy(group: String, name: String)
     suspend fun updateProvider(type: Provider.Type, name: String)
 
     fun queryOverride(slot: Clash.OverrideSlot): ConfigurationOverride

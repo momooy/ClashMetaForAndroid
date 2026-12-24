@@ -5,9 +5,12 @@ import (
 	P "path"
 	"runtime"
 	"strings"
+	"sync"
 
 	"cfa/native/app"
+	"cfa/native/routing"
 	"cfa/native/tsubasa"
+	"cfa/native/tunnel"
 
 	"github.com/metacubex/mihomo/common/yaml"
 	"github.com/metacubex/mihomo/config"
@@ -49,6 +52,10 @@ func unmarshalAndPatch(profilePath string) (*config.RawConfig, *tsubasa.Spec, er
 		return nil, nil, err
 	}
 
+	if err := patchUnifiedDelay(rawConfig, configData); err != nil {
+		return nil, nil, err
+	}
+
 	spec, err := patchTsubasa(rawConfig, configData)
 	if err != nil {
 		return nil, nil, err
@@ -59,6 +66,23 @@ func unmarshalAndPatch(profilePath string) (*config.RawConfig, *tsubasa.Spec, er
 	}
 
 	return rawConfig, spec, nil
+}
+
+// patchUnifiedDelay has the core's checks measure a round trip, without the
+// handshakes before it, unless the profile says otherwise. An override comes
+// after it and has the last word.
+func patchUnifiedDelay(cfg *config.RawConfig, configData []byte) error {
+	var block struct {
+		UnifiedDelay *bool `yaml:"unified-delay"`
+	}
+	if err := yaml.Unmarshal(configData, &block); err != nil {
+		return err
+	}
+	if block.UnifiedDelay == nil {
+		cfg.UnifiedDelay = true
+	}
+
+	return nil
 }
 
 // patchTsubasa reads the profile's tsubasa block, if it has one, and adds the
@@ -99,12 +123,34 @@ func Parse(rawConfig *config.RawConfig) (*config.Config, error) {
 	return cfg, nil
 }
 
+// loaded is the profile the core runs, with the user's own rules in it.
+var loaded struct {
+	sync.Mutex
+	path    string
+	routing *routing.File
+}
+
 func Load(path string) error {
+	loaded.Lock()
+	defer loaded.Unlock()
+
 	rawCfg, spec, err := unmarshalAndPatch(path)
 	if err != nil {
 		log.Errorln("Load %s: %s", path, err.Error())
 
 		return err
+	}
+
+	// Only here, and not when a subscription is fetched and checked: the user's
+	// rules must not keep an update from coming in.
+	rules, err := routing.Read(routing.PathOf(path))
+	if err != nil {
+		log.Errorln("Load %s: %s", path, err.Error())
+
+		return err
+	}
+	if report := routing.Apply(rawCfg, rules); report.Apps+report.Sites+len(report.Invalid) > 0 {
+		log.Infoln("[ROUTING] %s", report.String())
 	}
 
 	logDns(rawCfg)
@@ -121,6 +167,15 @@ func Load(path string) error {
 
 	tsubasa.Apply(spec)
 
+	if loaded.path == path {
+		if changed := routing.Changed(loaded.routing, rules); changed != nil {
+			tunnel.CloseConnections(changed)
+		}
+	} else {
+		tunnel.ResetDelays()
+	}
+	loaded.path, loaded.routing = path, rules
+
 	app.ApplySubtitlePattern(rawCfg.ClashForAndroid.UiSubtitlePattern)
 
 	runtime.GC()
@@ -128,7 +183,37 @@ func Load(path string) error {
 	return nil
 }
 
+// QueryRouting describes the profile in path to the settings pages.
+func QueryRouting(path string) (*routing.Info, error) {
+	rawCfg, err := UnmarshalAndPatch(path)
+	if err != nil {
+		return nil, err
+	}
+
+	return routing.Describe(rawCfg), nil
+}
+
+// QuerySecrets lists what a log of the profile in path must not be passed on with.
+func QuerySecrets(path string) []string {
+	rawCfg, spec, err := unmarshalAndPatch(path)
+	if err != nil {
+		return []string{}
+	}
+
+	var more []string
+	if spec != nil {
+		more = spec.Secrets()
+	}
+
+	return routing.Secrets(rawCfg, more...)
+}
+
 func LoadDefault() {
+	loaded.Lock()
+	defer loaded.Unlock()
+
+	loaded.path, loaded.routing = "", nil
+
 	cfg, err := config.Parse([]byte{})
 	if err != nil {
 		panic(err.Error())

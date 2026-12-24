@@ -178,6 +178,16 @@
             android:exported="false"
             android:label="@string/access_control_packages" />
         <activity
+            android:name=".AppRoutingActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/app_routing" />
+        <activity
+            android:name=".SiteRoutingActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/site_routing" />
+        <activity
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"
@@ -207,6 +217,19 @@
             </intent-filter>
         </service>
 
+        <provider
+            android:name=".log.ShareProvider"
+            android:authorities="${applicationId}.share"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/share_paths" />
+        </provider>
+
+        <receiver
+            android:name=".log.LogSharedReceiver"
+            android:exported="false" />
         <receiver
             android:name=".RestartReceiver"
             android:enabled="false"

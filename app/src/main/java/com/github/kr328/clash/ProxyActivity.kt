@@ -5,7 +5,10 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.Proxy
 import com.github.kr328.clash.design.ProxyDesign
 import com.github.kr328.clash.design.model.ProxyState
+import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.util.withClash
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
@@ -77,7 +80,8 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                     group.proxies,
                                     group.type == "Selector",
                                     state,
-                                    unorderedStates
+                                    unorderedStates,
+                                    it.testing
                                 )
                             }
                         }
@@ -92,11 +96,22 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                         }
                         is ProxyDesign.Request.UrlTest -> {
                             launch {
-                                withClash {
+                                design.showWhile(it.index) {
                                     healthCheck(names[it.index])
                                 }
 
-                                design.requests.send(ProxyDesign.Request.Reload(it.index))
+                                if (!uiStore.proxyTestOneTipsShown) {
+                                    uiStore.proxyTestOneTipsShown = true
+
+                                    design.showTestOneTips()
+                                }
+                            }
+                        }
+                        is ProxyDesign.Request.TestOne -> {
+                            launch {
+                                design.showWhile(it.index) {
+                                    testProxy(names[it.index], it.name)
+                                }
                             }
                         }
                         is ProxyDesign.Request.PatchMode -> {
@@ -114,5 +129,20 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                 }
             }
         }
+    }
+
+    /** Shows each result of a test as it comes in, not all of them after the slowest. */
+    private suspend fun ProxyDesign.showWhile(index: Int, test: suspend IClashManager.() -> Unit) {
+        coroutineScope {
+            val job = launch { withClash { test() } }
+
+            while (job.isActive) {
+                delay(300)
+
+                requests.send(ProxyDesign.Request.Reload(index, testing = true))
+            }
+        }
+
+        requests.send(ProxyDesign.Request.Reload(index))
     }
 }

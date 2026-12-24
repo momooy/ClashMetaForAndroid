@@ -344,6 +344,41 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeUpdateProvider(JNIEnv *env,
 }
 
 JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryRouting(JNIEnv *env, jobject thiz,
+                                                                  jstring path) {
+    TRACE_METHOD();
+
+    scoped_string _path = get_string(path);
+    scoped_string response = queryRouting(_path);
+
+    return new_string(response);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQuerySecrets(JNIEnv *env, jobject thiz,
+                                                                  jstring path) {
+    TRACE_METHOD();
+
+    scoped_string _path = get_string(path);
+    scoped_string response = querySecrets(_path);
+
+    return new_string(response);
+}
+
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeTestProxy(JNIEnv *env, jobject thiz,
+                                                               jobject completable,
+                                                               jstring group, jstring name) {
+    TRACE_METHOD();
+
+    jobject _completable = new_global(completable);
+    scoped_string _group = get_string(group);
+    scoped_string _name = get_string(name);
+
+    testProxy(_completable, _group, _name);
+}
+
+JNIEXPORT jstring JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeReadOverride(JNIEnv *env, jobject thiz,
                                                                   jint slot) {
     TRACE_METHOD();

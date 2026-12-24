@@ -79,6 +79,18 @@
                             android:onClick="@{() -> self.requests.offer(Request.Export)}"
                             android:padding="@dimen/toolbar_image_action_padding"
                             android:src="@drawable/ic_baseline_publish" />
+
+                        <ImageView
+                            android:layout_width="@dimen/item_tailing_component_size"
+                            android:layout_height="@dimen/item_tailing_component_size"
+                            android:layout_marginStart="@dimen/item_tailing_margin"
+                            android:background="?selectableItemBackgroundBorderless"
+                            android:clickable="true"
+                            android:contentDescription="@string/log_share"
+                            android:focusable="true"
+                            android:onClick="@{() -> self.requests.offer(Request.Share)}"
+                            android:padding="@dimen/toolbar_image_action_padding"
+                            android:src="@drawable/ic_baseline_share" />
                     </LinearLayout>
 
                     <ImageView

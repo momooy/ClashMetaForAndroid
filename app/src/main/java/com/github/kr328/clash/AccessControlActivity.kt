@@ -1,16 +1,14 @@
 package com.github.kr328.clash
 
-import android.Manifest.permission.INTERNET
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.pm.ApplicationInfo
-import android.content.pm.PackageInfo
-import android.content.pm.PackageManager
 import androidx.core.content.getSystemService
 import com.github.kr328.clash.design.AccessControlDesign
 import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.util.toAppInfo
 import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.util.isSystemApp
+import com.github.kr328.clash.util.queryNetworkPackages
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import kotlinx.coroutines.Dispatchers
@@ -127,18 +125,9 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
             val comparator = if (reverse) base.thenDescending(sort) else base.then(sort)
 
             val pm = packageManager
-            val packages = pm.getInstalledPackages(PackageManager.GET_PERMISSIONS)
+            val packages = queryNetworkPackages()
 
             packages.asSequence()
-                .filter {
-                    it.packageName != packageName
-                }
-                .filter {
-                    it.applicationInfo != null
-                }
-                .filter {
-                    it.requestedPermissions?.contains(INTERNET) == true || it.applicationInfo!!.uid < android.os.Process.FIRST_APPLICATION_UID
-                }
                 .filter {
                     systemApp || !it.isSystemApp
                 }
@@ -147,10 +136,5 @@ class AccessControlActivity : BaseActivity<AccessControlDesign>() {
                 }
                 .sortedWith(comparator)
                 .toList()
-        }
-
-    private val PackageInfo.isSystemApp: Boolean
-        get() {
-            return applicationInfo?.flags?.and(ApplicationInfo.FLAG_SYSTEM) != 0
         }
 }

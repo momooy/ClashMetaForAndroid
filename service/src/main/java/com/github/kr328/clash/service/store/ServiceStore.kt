@@ -4,6 +4,7 @@ import android.content.Context
 import com.github.kr328.clash.common.store.Store
 import com.github.kr328.clash.common.store.asStoreProvider
 import com.github.kr328.clash.service.PreferenceProvider
+import com.github.kr328.clash.service.model.AccessControl
 import com.github.kr328.clash.service.model.AccessControlMode
 import java.util.*
 
@@ -35,6 +36,13 @@ class ServiceStore(context: Context) {
         key = "access_control_packages",
         defaultValue = emptySet()
     )
+
+    var accessControl: AccessControl
+        get() = AccessControl(accessControlMode, accessControlPackages)
+        set(value) {
+            accessControlPackages = value.packages
+            accessControlMode = value.mode
+        }
 
     var dnsHijacking by store.boolean(
         key = "dns_hijacking",

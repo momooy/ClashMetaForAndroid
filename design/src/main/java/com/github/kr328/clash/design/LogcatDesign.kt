@@ -20,7 +20,7 @@ class LogcatDesign(
     private val streaming: Boolean,
 ) : Design<LogcatDesign.Request>(context) {
     enum class Request {
-        Close, Delete, Export
+        Close, Delete, Export, Share, Restore
     }
 
     private val binding = DesignLogcatBinding
@@ -35,14 +35,25 @@ class LogcatDesign(
         }
     }
 
-    suspend fun patchMessages(messages: List<LogMessage>, removed: Int, appended: Int) {
+    /** Says that the log is gone, for as long as it can be brought back here. */
+    suspend fun showDeleted() {
+        showToast(R.string.log_shared_deleted, ToastDuration.Indefinite) {
+            setAction(R.string.log_restore) {
+                requests.trySend(Request.Restore)
+            }
+        }
+    }
+
+    suspend fun patchMessages(messages: List<LogMessage>) {
         withContext(Dispatchers.Main) {
+            val following = streaming && binding.recyclerList.isTop
+
+            // Once the cache is full, lines go from one end as others come at the
+            // other within one update. Told as ranges, the list lost count of them.
             adapter.messages = messages
+            adapter.notifyDataSetChanged()
 
-            adapter.notifyItemRangeInserted(adapter.messages.size, appended)
-            adapter.notifyItemRangeRemoved(0, removed)
-
-            if (streaming && binding.recyclerList.isTop) {
+            if (following) {
                 binding.recyclerList.scrollToPosition(messages.size - 1)
             }
         }

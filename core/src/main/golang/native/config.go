@@ -49,6 +49,27 @@ func load(completable unsafe.Pointer, path C.c_string) {
 	}(C.GoString(path))
 }
 
+//export queryRouting
+func queryRouting(path C.c_string) *C.char {
+	response := &struct {
+		Info  any    `json:"info,omitempty"`
+		Error string `json:"error,omitempty"`
+	}{}
+
+	if info, err := config.QueryRouting(C.GoString(path)); err != nil {
+		response.Error = err.Error()
+	} else {
+		response.Info = info
+	}
+
+	return marshalJson(response)
+}
+
+//export querySecrets
+func querySecrets(path C.c_string) *C.char {
+	return marshalJson(config.QuerySecrets(C.GoString(path)))
+}
+
 //export readOverride
 func readOverride(slot C.int) *C.char {
 	return C.CString(config.ReadOverride(config.OverrideSlot(slot)))

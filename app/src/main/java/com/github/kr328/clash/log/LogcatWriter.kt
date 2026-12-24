@@ -8,11 +8,16 @@ import java.io.BufferedWriter
 import java.io.FileWriter
 
 class LogcatWriter(context: Context) : AutoCloseable {
-    private val file = LogFile.generate()
+    val file = LogFile.generate()
+
     private val writer = BufferedWriter(FileWriter(context.logsDir.resolve(file.fileName)))
 
     override fun close() {
         writer.close()
+    }
+
+    fun flush() {
+        writer.flush()
     }
 
     fun appendMessage(message: LogMessage) {

@@ -4,6 +4,7 @@ import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.setFileName
 import com.github.kr328.clash.design.LogsDesign
 import com.github.kr328.clash.design.model.LogFile
+import com.github.kr328.clash.log.LogShare
 import com.github.kr328.clash.util.logsDir
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
@@ -56,9 +57,11 @@ class LogsActivity : BaseActivity<LogsDesign>() {
     }
 
     private fun loadFiles(): List<LogFile> {
+        LogShare.clean(this)
+
         val list = cacheDir.resolve("logs").listFiles()?.toList() ?: emptyList()
 
-        return list.mapNotNull { LogFile.parseFromFileName(it.name) }
+        return list.mapNotNull { LogFile.parseFromFileName(it.name) }.sortedByDescending { it.date }
     }
 
     private fun deleteAllLogs() {

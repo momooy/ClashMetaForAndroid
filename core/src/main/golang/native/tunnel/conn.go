@@ -12,6 +12,16 @@ func CloseAllConnections() {
 	})
 }
 
+// CloseConnections closes the connections filter picks.
+func CloseConnections(filter func(m *C.Metadata) bool) {
+	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
+		if info := c.Info(); info != nil && info.Metadata != nil && filter(info.Metadata) {
+			_ = c.Close()
+		}
+		return true
+	})
+}
+
 func closeMatch(filter func(conn C.Connection) bool) {
 	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
 		if filter(c) {

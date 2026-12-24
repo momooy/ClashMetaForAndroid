@@ -5,6 +5,7 @@
 
     <!-- Dialog -->
     <dimen name="dialog_padding">20dp</dimen>
+    <dimen name="dialog_padding_item">10dp</dimen>
     <dimen name="dialog_button_margin">5dp</dimen>
     <dimen name="dialog_menu_min_width">150dp</dimen>
 

@@ -62,6 +62,11 @@ class UiStore(context: Context) {
         defaultValue = ""
     )
 
+    var proxyTestOneTipsShown: Boolean by store.boolean(
+        key = "proxy_test_one_tips_shown",
+        defaultValue = false
+    )
+
     var accessControlSort: AppInfoSort by store.enum(
         key = "access_control_sort",
         defaultValue = AppInfoSort.Label,

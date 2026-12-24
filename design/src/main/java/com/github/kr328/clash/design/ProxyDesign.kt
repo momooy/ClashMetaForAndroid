@@ -33,9 +33,10 @@ class ProxyDesign(
         object ReLaunch : Request()
 
         data class PatchMode(val mode: TunnelState.Mode?) : Request()
-        data class Reload(val index: Int) : Request()
+        data class Reload(val index: Int, val testing: Boolean = false) : Request()
         data class Select(val index: Int, val name: String) : Request()
         data class UrlTest(val index: Int) : Request()
+        data class TestOne(val index: Int, val name: String) : Request()
     }
 
     private val binding = DesignProxyBinding
@@ -68,13 +69,22 @@ class ProxyDesign(
         proxies: List<Proxy>,
         selectable: Boolean,
         parent: ProxyState,
-        links: Map<String, ProxyState>
+        links: Map<String, ProxyState>,
+        testing: Boolean,
     ) {
         adapter.updateAdapter(position, proxies, selectable, parent, links)
 
-        adapter.states[position].urlTesting = false
+        if (!testing) {
+            adapter.states[position].urlTesting = false
 
-        updateUrlTestButtonStatus()
+            updateUrlTestButtonStatus()
+        }
+    }
+
+    suspend fun showTestOneTips() {
+        withContext(Dispatchers.Main) {
+            Toast.makeText(context, R.string.delay_test_one_tips, Toast.LENGTH_LONG).show()
+        }
     }
 
     suspend fun requestRedrawVisible() {
@@ -116,9 +126,11 @@ class ProxyDesign(
                     surface,
                     config,
                     List(groupNames.size) { index ->
-                        ProxyAdapter(config) { name ->
-                            requests.trySend(Request.Select(index, name))
-                        }
+                        ProxyAdapter(
+                            config,
+                            clicked = { name -> requests.trySend(Request.Select(index, name)) },
+                            longClicked = { name -> requests.trySend(Request.TestOne(index, name)) },
+                        )
                     }
                 ) {
                     if (it == currentItem)

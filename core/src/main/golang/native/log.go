@@ -48,7 +48,9 @@ func subscribeLogcat(remote unsafe.Pointer) {
 		defer log.UnSubscribe(sub)
 
 		for msg := range sub {
-			if msg.LogLevel < log.Level() && !strings.HasPrefix(msg.Payload, "[APP]") {
+			// Which app went where is on the info level: a capture has it even
+			// when the profile keeps the log quieter than that.
+			if msg.LogLevel < min(log.Level(), log.INFO) && !strings.HasPrefix(msg.Payload, "[APP]") {
 				continue
 			}
 

@@ -87,6 +87,43 @@ func (s *Spec) ListenAddr() (host string, port int, err error) {
 	return h, n, nil
 }
 
+var reQuoted = regexp.MustCompile(`"([^"]*)"|'([^']*)'`)
+
+// Secrets are the block's values that must not go out with a log: the exit's
+// address, with and without its port, and the password.
+func (s *Spec) Secrets() []string {
+	out := []string{s.Password}
+	add := func(server string) {
+		if server = strings.TrimSpace(server); server == "" {
+			return
+		}
+		out = append(out, server)
+		if host, _, err := net.SplitHostPort(server); err == nil {
+			out = append(out, host)
+		}
+	}
+	add(s.Server)
+
+	for _, line := range strings.Split(s.Config, "\n") {
+		if !reExits.MatchString(line) && !rePass.MatchString(line) {
+			continue
+		}
+		for _, m := range reQuoted.FindAllStringSubmatch(line, -1) {
+			v := m[1] + m[2]
+			if i := strings.IndexByte(v, '='); i >= 0 && reExits.MatchString(line) {
+				v = v[i+1:]
+			}
+			if rePass.MatchString(line) {
+				out = append(out, v)
+			} else {
+				add(v)
+			}
+		}
+	}
+
+	return out
+}
+
 // TOML is the yamabiko configuration the block describes.
 func (s *Spec) TOML() (string, error) {
 	host, port, err := s.ListenAddr()

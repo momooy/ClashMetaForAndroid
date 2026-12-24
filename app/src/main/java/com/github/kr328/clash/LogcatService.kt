@@ -18,6 +18,7 @@ import com.github.kr328.clash.common.compat.startForegroundCompat
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.core.model.LogMessage
+import com.github.kr328.clash.design.model.LogFile
 import com.github.kr328.clash.log.LogcatCache
 import com.github.kr328.clash.log.LogcatWriter
 import com.github.kr328.clash.service.RemoteService
@@ -28,7 +29,7 @@ import com.github.kr328.clash.util.logsDir
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.Channel
 import java.io.IOException
-import java.util.*
+import java.util.concurrent.atomic.AtomicInteger
 
 class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.Default), IInterface {
     private val cache = LogcatCache()
@@ -53,6 +54,11 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
         showNotification()
 
         bindService(RemoteService::class.intent, connection, Context.BIND_AUTO_CREATE)
+    }
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        // Killed and started again, it would begin another log that nobody asked for.
+        return START_NOT_STICKY
     }
 
     override fun onDestroy() {
@@ -83,32 +89,67 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
         return cache.snapshot(full)
     }
 
+    /** Ends the capture and gives its file once everything received is written; null if none began. */
+    suspend fun finish(): LogFile? {
+        val capture = capture ?: return null
+
+        channel.close()
+        capture.join()
+
+        return file
+    }
+
+    private val channel = Channel<LogMessage>(CACHE_CAPACITY)
+    private val dropped = AtomicInteger()
+
+    @Volatile
+    private var capture: Job? = null
+
+    @Volatile
+    private var file: LogFile? = null
+
     private fun startObserver(binder: IBinder) {
         if (!binder.isBinderAlive)
             return stopSelf()
 
-        launch(Dispatchers.IO) {
+        capture = launch(Dispatchers.IO) {
             val service = binder.unwrap(IRemoteService::class).clash()
-            val channel = Channel<LogMessage>(CACHE_CAPACITY)
 
             try {
                 logsDir.mkdirs()
 
                 LogcatWriter(this@LogcatService).use {
+                    file = it.file
+
                     val observer = object : ILogObserver {
                         override fun newItem(log: LogMessage) {
-                            channel.trySend(log)
+                            val result = channel.trySend(log)
+
+                            if (result.isFailure && !result.isClosed) dropped.incrementAndGet()
                         }
                     }
 
                     service.setLogObserver(observer)
 
-                    while (isActive) {
-                        val msg = channel.receive()
+                    for (msg in channel) {
+                        val lost = dropped.getAndSet(0)
+
+                        if (lost > 0) {
+                            val note = LogMessage(
+                                LogMessage.Level.Warning,
+                                "[APP] $lost messages were lost here: too many at once",
+                                msg.time
+                            )
+
+                            it.appendMessage(note)
+                            cache.append(note)
+                        }
 
                         it.appendMessage(msg)
-
                         cache.append(msg)
+
+                        // What is written stays, whatever happens to the app next.
+                        if (channel.isEmpty) it.flush()
                     }
                 }
             } catch (e: IOException) {
@@ -158,7 +199,7 @@ class LogcatService : Service(), CoroutineScope by CoroutineScope(Dispatchers.De
 
     companion object {
         private const val CHANNEL_ID = "clash_logcat_channel"
-        private const val CACHE_CAPACITY = 128
+        private const val CACHE_CAPACITY = 8192
 
         var running: Boolean = false
     }

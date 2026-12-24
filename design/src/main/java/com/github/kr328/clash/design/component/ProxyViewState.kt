@@ -5,6 +5,7 @@ import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.Rect
 import com.github.kr328.clash.core.model.Proxy
+import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.model.ProxyState
 import kotlin.math.absoluteValue
 import kotlin.math.max
@@ -58,7 +59,12 @@ class ProxyViewState(
 
         if (delay != proxy.delay) {
             delay = proxy.delay
-            delayText = if (proxy.delay in 0..Short.MAX_VALUE) proxy.delay.toString() else ""
+            delayText = when (proxy.delay) {
+                Proxy.DELAY_FAILED -> config.context.getString(R.string.delay_failed)
+                Proxy.DELAY_TESTING -> "…"
+                in 0..Short.MAX_VALUE -> proxy.delay.toString()
+                else -> ""
+            }
         }
 
         if (parentNow !== parent.now) {
