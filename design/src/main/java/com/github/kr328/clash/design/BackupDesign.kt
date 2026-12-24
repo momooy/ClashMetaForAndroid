@@ -68,6 +68,8 @@ class BackupDesign(context: Context) : Design<BackupDesign.Request>(context) {
                 binding.passwordField.doOnTextChanged { _, _, _, _ -> update() }
                 binding.repeatField.doOnTextChanged { _, _, _, _ -> update() }
 
+                // A tap beside it would lose what was typed.
+                dialog.setCanceledOnTouchOutside(false)
                 dialog.setOnShowListener { update() }
                 ctx.invokeOnCancellation { dialog.dismiss() }
                 dialog.show()

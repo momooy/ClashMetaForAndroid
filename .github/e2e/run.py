@@ -308,7 +308,7 @@ def main():
             tap("www.example.org:81")
             shown = texts()
             shot("connection")
-            check("its details name the setting behind it", any("你的应用设置：ProcessName com.android.shell" in t for t in shown), shown)
+            check("its details name the setting behind it", any("你的应用设置" in t for t in shown), shown)
             tap("改网站出口")
             shown = texts()
             check("the site is filled in, without an exit", "www.example.org" in shown and "选择出口" in shown, shown)
@@ -353,6 +353,7 @@ def main():
 
             # As after a reinstall.
             shell(f"pm clear {PKG}")
+            shell(f"pm grant {PKG} android.permission.POST_NOTIFICATIONS")
             shell(f"appops set {PKG} ACTIVATE_VPN allow")
             shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
             time.sleep(2)

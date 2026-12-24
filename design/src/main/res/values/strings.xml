@@ -469,7 +469,7 @@
     <string name="format_connections_app">App: %s</string>
     <string name="format_connections_address">Address: %s</string>
     <string name="format_connections_by_site">Your website rule: %s</string>
-    <string name="format_connections_by_app">Your app setting: %s</string>
+    <string name="connections_by_app">Your app setting</string>
     <string name="format_connections_by_subscription">Rule of the subscription: %s</string>
 
     <string name="backup">Backup and restore</string>

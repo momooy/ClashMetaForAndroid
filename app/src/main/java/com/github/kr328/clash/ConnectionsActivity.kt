@@ -241,8 +241,8 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
         val rule = listOf(connection.rule, connection.payload).filter { it.isNotEmpty() }.joinToString(" ")
 
         return when (state.settings.source(connection)) {
-            Connection.Source.Site -> getString(R.string.format_connections_by_site, rule)
-            Connection.Source.App -> getString(R.string.format_connections_by_app, rule)
+            Connection.Source.Site -> getString(R.string.format_connections_by_site, connection.payload)
+            Connection.Source.App -> getString(R.string.connections_by_app)
             Connection.Source.Subscription -> getString(R.string.format_connections_by_subscription, rule)
         }
     }

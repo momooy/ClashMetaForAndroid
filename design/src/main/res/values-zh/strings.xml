@@ -378,7 +378,7 @@
     <string name="format_connections_app">应用：%s</string>
     <string name="format_connections_address">地址：%s</string>
     <string name="format_connections_by_site">你的网站规则：%s</string>
-    <string name="format_connections_by_app">你的应用设置：%s</string>
+    <string name="connections_by_app">按你的应用设置</string>
     <string name="format_connections_by_subscription">订阅规则：%s</string>
 
     <string name="backup">备份和恢复</string>
