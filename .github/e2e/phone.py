@@ -23,6 +23,7 @@ class Node:
         self.text, self.desc, self.cls = e.get("text"), e.get("content-desc"), e.get("class")
         self.checked = e.get("checked") == "true"
         self.enabled = e.get("enabled") == "true"
+        self.clickable = e.get("clickable") == "true"
         x0, y0, x1, y1 = map(int, re.findall(r"\d+", e.get("bounds")))
         self.box = (x0, y0, x1, y1)
         self.at = ((x0 + x1) // 2, (y0 + y1) // 2)

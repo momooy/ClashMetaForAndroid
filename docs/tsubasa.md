@@ -40,19 +40,86 @@ rules:
   - MATCH,PROXY
 ```
 
-The block adds a `socks5` proxy named `tsubasa` (pointing at the local proxy)
-unless the profile has a proxy of that name already; groups and rules use it
-like any other. TCP goes as streams when the exit runs with `-streams`, UDP
-through the tunnel as packets. yamabiko's sockets to the exit go through
-`VpnService.protect`, and are opened again when the VPN starts.
+### Several nodes
 
-The log page shows yamabiko's messages with `[TSUBASA]` in front. Look for
-`the exit takes streams`.
+`tsubasa-nodes` is a list of such blocks, for nodes to choose between in one
+profile. Each needs a `name` and a `listen` port of its own; the other fields
+are those above:
+
+```yaml
+tsubasa-nodes:
+  - name: jp
+    server: "203.0.113.7:15300"
+    password: "the tunnel's password"
+    listen: 127.0.0.1:7899
+    config: |
+      [obfs]
+      enabled = true
+      prefix = "tls"
+  - name: jp-quic
+    server: "203.0.113.7:443"
+    password: "the other tunnel's password"
+    listen: 127.0.0.1:7900
+    config: |
+      tun-addr = "10.43.0.2/24"
+      look = "quic"
+      look-name = "example.com"
+
+proxy-groups:
+  - name: PROXY
+    type: select
+    proxies: [jp, jp-quic, DIRECT]
+```
+
+A profile has `tsubasa` or `tsubasa-nodes`, not both. The list is checked
+whole when the subscription is fetched and when it is loaded: a name or a port
+that is there twice, a name another proxy or group has, a port that is not on
+the loopback, a field that is unknown or missing, or settings yamabiko does not
+take refuse the profile, and what runs goes on. The message says which node
+and which field, and has no password in it. A build from before this one does
+not know the list; give it a subscription with the single block.
+
+Each node runs by itself. An update starts again only the nodes that changed,
+and an exit that does not answer, or a port that is taken, is that node's
+alone. A node that fails is not replaced by another or by DIRECT.
+
+### Tunnels come and go with their use
+
+This is so for `tsubasa` and for each of `tsubasa-nodes`. A node's local port
+listens from the start, and its tunnel is made by the first connection sent to
+the node (one handshake, a round trip or two to the exit) and closed a minute
+after the last one has ended. A node that is not chosen costs nothing. A
+tunnel that is up opens a socket every second, to notice a change of network,
+and sends a question every 15 seconds or so (`keepalive`), also with nothing to
+carry.
+
+- Several nodes in use at once each have their tunnel.
+- The delay test uses every node it tests, and so has each tunnel up for a
+  minute. So does a `url-test` or `fallback` group on each of its checks: with
+  an `interval` near a minute its nodes are always up. Put tsubasa nodes in a
+  `select` group.
+- A connection to an exit that does not answer fails after up to ten seconds.
+- `control` or `metrics` in `config` keeps that node's tunnel up all the time.
+
+## How it works
+
+A block adds a `socks5` proxy of its name, pointing at the local proxy; groups
+and rules use it like any other. (The single block adds none when the profile
+has a proxy of that name already.) TCP goes as streams when the exit runs with `-streams`, UDP
+through the tunnel as packets. yamabiko's sockets to the exit go through
+`VpnService.protect`, and are opened again when the VPN starts. A socket that
+`protect` refuses carries nothing: its connection fails.
+
+The log page shows yamabiko's messages with `[TSUBASA]` and the node's name in
+front. `the tunnel to the exit 203.0.113.7:443 is up` says which exit a node
+reached; look for `the exit takes streams` too.
 
 ## Limits
 
 - `faketcp` transports need root and do not work here; `udp`, `tcp` and `auto` do.
-- One exit (`server`, or `exits` in `config`); yamabiko's `nodes` are not taken
+- One exit a node (`server`, or `exits` in `config`); yamabiko's `nodes` are not taken
   in proxy mode yet.
+- Give the exit as an address. A name is looked up by the system, which asks
+  the VPN's own resolver while the VPN is on.
 - yamabiko and tsubasa are under the PolyForm Noncommercial License: a build
   with them is for noncommercial use only, and is not to be published.

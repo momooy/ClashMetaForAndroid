@@ -40,7 +40,7 @@ func UnmarshalAndPatch(profilePath string) (*config.RawConfig, error) {
 	return rawConfig, err
 }
 
-func unmarshalAndPatch(profilePath string) (*config.RawConfig, *tsubasa.Spec, error) {
+func unmarshalAndPatch(profilePath string) (*config.RawConfig, []*tsubasa.Spec, error) {
 	configPath := P.Join(profilePath, "config.yaml")
 
 	configData, err := os.ReadFile(configPath)
@@ -57,7 +57,7 @@ func unmarshalAndPatch(profilePath string) (*config.RawConfig, *tsubasa.Spec, er
 		return nil, nil, err
 	}
 
-	spec, err := patchTsubasa(rawConfig, configData)
+	specs, err := patchTsubasa(rawConfig, configData)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -66,7 +66,7 @@ func unmarshalAndPatch(profilePath string) (*config.RawConfig, *tsubasa.Spec, er
 		return nil, nil, err
 	}
 
-	return rawConfig, spec, nil
+	return rawConfig, specs, nil
 }
 
 // patchUnifiedDelay has the core's checks measure a round trip, without the
@@ -86,33 +86,49 @@ func patchUnifiedDelay(cfg *config.RawConfig, configData []byte) error {
 	return nil
 }
 
-// patchTsubasa reads the profile's tsubasa block, if it has one, and adds the
-// socks5 proxy it describes unless the profile has a proxy of that name.
-func patchTsubasa(cfg *config.RawConfig, configData []byte) (*tsubasa.Spec, error) {
-	var block struct {
-		Tsubasa *tsubasa.Spec `yaml:"tsubasa"`
-	}
-	if err := yaml.Unmarshal(configData, &block); err != nil {
-		return nil, err
-	}
-	spec := block.Tsubasa
-	if spec == nil {
-		return nil, nil
+// patchTsubasa reads the tsubasa nodes the profile has, all of them before any
+// is added, and adds the socks5 proxy each of them is reached by. The proxy of a
+// single tsubasa block is left out when the profile has one of that name: its
+// own way of saying how the block is reached. A list has no such exception, and
+// Read has refused it.
+func patchTsubasa(cfg *config.RawConfig, configData []byte) ([]*tsubasa.Spec, error) {
+	taken := map[string]bool{}
+	for _, list := range [][]map[string]any{cfg.Proxy, cfg.ProxyGroup} {
+		for _, p := range list {
+			if name, _ := p["name"].(string); name != "" {
+				taken[name] = true
+			}
+		}
 	}
 
-	proxy, err := spec.Proxy()
+	specs, err := tsubasa.Read(configData, taken)
 	if err != nil {
 		return nil, err
 	}
 
-	for _, p := range cfg.Proxy {
-		if name, _ := p["name"].(string); name == spec.ProxyName() {
-			return spec, nil
+	proxies := make([]map[string]any, 0, len(specs))
+	for _, spec := range specs {
+		proxy, err := spec.Proxy()
+		if err != nil {
+			return nil, err
+		}
+		if !hasProxy(cfg, spec.ProxyName()) {
+			proxies = append(proxies, proxy)
 		}
 	}
-	cfg.Proxy = append(cfg.Proxy, proxy)
+	cfg.Proxy = append(cfg.Proxy, proxies...)
 
-	return spec, nil
+	return specs, nil
+}
+
+func hasProxy(cfg *config.RawConfig, name string) bool {
+	for _, p := range cfg.Proxy {
+		if n, _ := p["name"].(string); n == name {
+			return true
+		}
+	}
+
+	return false
 }
 
 func Parse(rawConfig *config.RawConfig) (*config.Config, error) {
@@ -135,7 +151,7 @@ func Load(path string) error {
 	loaded.Lock()
 	defer loaded.Unlock()
 
-	rawCfg, spec, err := unmarshalAndPatch(path)
+	rawCfg, specs, err := unmarshalAndPatch(path)
 	if err != nil {
 		log.Errorln("Load %s: %s", path, err.Error())
 
@@ -172,7 +188,7 @@ func Load(path string) error {
 	// like hub.Parse()
 	hub.ApplyConfig(cfg)
 
-	tsubasa.Apply(spec)
+	tsubasa.Apply(specs)
 
 	if loaded.path == path {
 		if changed := routing.Changed(loaded.routing, rules); changed != nil {
@@ -202,14 +218,14 @@ func QueryRouting(path string) (*routing.Info, error) {
 
 // QuerySecrets lists what a log of the profile in path must not be passed on with.
 func QuerySecrets(path string) []string {
-	rawCfg, spec, err := unmarshalAndPatch(path)
+	rawCfg, specs, err := unmarshalAndPatch(path)
 	if err != nil {
 		return []string{}
 	}
 
 	var more []string
-	if spec != nil {
-		more = spec.Secrets()
+	for _, spec := range specs {
+		more = append(more, spec.Secrets()...)
 	}
 
 	return routing.Secrets(rawCfg, more...)

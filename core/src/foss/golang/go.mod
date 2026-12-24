@@ -6,7 +6,7 @@ require cfa v0.0.0
 
 require (
 	github.com/AFK-in-RL/tsubasa v1.310.30 // indirect
-	github.com/AFK-in-RL/yamabiko v0.0.0-20261223072104-3c935ccd4a6e // indirect
+	github.com/AFK-in-RL/yamabiko v0.0.0-20261224080148-e52c0ef77b48 // indirect
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect
 	github.com/Yawning/aez v0.0.0-20211027044916-e49e68abd344 // indirect
 	github.com/ajg/form v1.7.1 // indirect
@@ -150,4 +150,4 @@ replace github.com/metacubex/mihomo => ./clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261223072104-3c935ccd4a6e
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261224080148-e52c0ef77b48

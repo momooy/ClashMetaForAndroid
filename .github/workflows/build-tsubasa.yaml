@@ -163,11 +163,12 @@ jobs:
       - name: Application id
         run: echo "custom.application.id=com.github.momooy.clash.tsubasa" >> local.properties
 
-      # The rules a phone gets, run in the real core.
+      # The rules a phone gets, run in the real core, and the tsubasa nodes, with
+      # exits that speak the protocol.
       - name: Test the core
         working-directory: core/src/foss/golang
         shell: bash
-        run: go test -count=1 -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel 2>&1 | grep -v '^time='
+        run: go test -count=1 -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel cfa/native/tsubasa cfa/native/config 2>&1 | grep -v '^time='
 
       - name: Build
         run: >
