@@ -9,7 +9,7 @@ from contextlib import contextmanager
 
 import phone
 from exits import Exit, Subscription
-from phone import adb, back, find, hold, need, shell, shot, tap, texts, write
+from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
 DATA = f"/data/data/{PKG}"
@@ -109,7 +109,7 @@ def set_app(exit_text, confirm=False):
     tap("应用分流")
     tap("查找")
     write("com.android.shell")
-    tap("com.android.shell")
+    press("com.android.shell")
     tap(exit_text)
     if confirm:
         shot("confirm")
@@ -174,7 +174,7 @@ def main():
         tap("应用分流")
         tap("查找")
         write("com.android.shell")
-        tap("com.android.shell")
+        press("com.android.shell")
         options = texts()
         shot("exits")
         for name in ("按订阅规则", "直连", "绕过 VPN", "拒绝", "PROXY", "GOOGLE"):
@@ -323,7 +323,10 @@ def main():
 def update_profile():
     open_main()
     tap("配置")
-    tap("更多")
+    row = need("e2e")
+    width = max(n.box[2] for n in phone.screen())
+    shell(f"input tap {width - 60} {row.at[1] + 20}")  # the row's menu has no name
+    time.sleep(1)
     tap("更新")
     time.sleep(5)
     back()

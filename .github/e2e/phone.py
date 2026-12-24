@@ -75,6 +75,14 @@ def tap(what, wait=20):
     return n
 
 
+def press(what):
+    """Taps the last one: a button and not the title, a row and not the search field."""
+    need(what)
+    n = [n for n in screen() if matches(n, what)][-1]
+    shell("input tap %d %d" % n.at)
+    time.sleep(0.8)
+
+
 def hold(what):
     n = need(what)
     shell("input swipe %d %d %d %d 900" % (*n.at, *n.at))
