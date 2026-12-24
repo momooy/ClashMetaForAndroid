@@ -2,6 +2,7 @@
 test end to end. The app being routed is Android's own shell (com.android.shell):
 its connections are made with `nc`. Usage: run.py <apk> <package>"""
 import re
+import shlex
 import sys
 import time
 import traceback
@@ -72,16 +73,21 @@ def finish():
     sys.exit(1 if failed else 0)
 
 
+def as_app(command):
+    """Runs it as the shell app: adb itself is root here, which is no app."""
+    return shell("su shell sh -c " + shlex.quote(command), timeout=30)
+
+
 def tcp(host="www.example.com", port=80):
     """Which exit a connection of the shell takes."""
-    out = shell(f"printf 'GET / HTTP/1.0\\r\\nHost: {host}\\r\\n\\r\\n' | timeout 12 nc -w 6 {host} {port}", timeout=30)
+    out = as_app(f"printf 'GET / HTTP/1.0\\r\\nHost: {host}\\r\\n\\r\\n' | timeout 12 nc -w 6 {host} {port}")
     if m := re.search(r"EXIT=(\S+)", out):
         return m[1]
     return "DIRECT" if "Example Domain" in out or "HTTP/1." in out else "none"
 
 
 def udp(host="www.example.com", port=5000):
-    out = shell(f"echo hello | timeout 6 nc -u -w 3 {host} {port}", timeout=30)
+    out = as_app(f"echo hello | timeout 6 nc -u -w 3 {host} {port}")
     return m[1] if (m := re.search(r"EXIT=(\S+)", out)) else "none"
 
 
