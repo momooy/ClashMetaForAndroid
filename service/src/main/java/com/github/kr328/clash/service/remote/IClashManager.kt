@@ -30,6 +30,9 @@ interface IClashManager {
     /** A [RoutingState] of the active profile, as JSON. */
     suspend fun queryRouting(): String
 
+    /** The same for [profile], whether or not it is active. */
+    suspend fun queryRoutingOf(profile: String): String
+
     /** Applies a [RoutingPatch], as JSON, to the settings of [profile], and loads them if it runs. */
     fun patchRouting(profile: String, patch: String)
 

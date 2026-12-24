@@ -26,6 +26,9 @@ class AppRoutingDesign(
         data class ShowSystemApps(val show: Boolean) : Request()
         object ChooseFilter : Request()
         object ShowOrder : Request()
+
+        /** Copies the settings into another profile. */
+        object Copy : Request()
         object RestartVpn : Request()
     }
 
@@ -142,6 +145,7 @@ class AppRoutingDesign(
                         requests.trySend(Request.ShowSystemApps(showSystemApps))
                     }
                     R.id.route_order -> requests.trySend(Request.ShowOrder)
+                    R.id.route_copy -> requests.trySend(Request.Copy)
                     else -> return@setOnMenuItemClickListener false
                 }
 

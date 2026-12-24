@@ -35,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, keeping, tools, usage, upgrade]
+        part: [routing, copying, keeping, tools, usage, upgrade]
     steps:
       - uses: actions/checkout@v6
         with:

@@ -12,9 +12,14 @@ import com.github.kr328.clash.core.model.RoutingState
 import com.github.kr328.clash.core.model.toJson
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.NoticeAdapter
+import com.github.kr328.clash.service.model.Profile
 
 suspend fun queryRoutingState(): RoutingState {
     return RoutingState.fromJson(withClash { queryRouting() })
+}
+
+suspend fun queryRoutingState(profile: Profile): RoutingState {
+    return RoutingState.fromJson(withClash { queryRoutingOf(profile.uuid.toString()) })
 }
 
 suspend fun patchRouting(state: RoutingState, patch: RoutingPatch) {

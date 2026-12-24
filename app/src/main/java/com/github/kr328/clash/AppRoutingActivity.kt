@@ -102,8 +102,39 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
             }
             AppRoutingDesign.Request.ChooseFilter -> chooseFilter()
             AppRoutingDesign.Request.ShowOrder -> showRouteOrder(state)
+            AppRoutingDesign.Request.Copy -> copyToOther()
             AppRoutingDesign.Request.RestartVpn -> editor.restartVpnIfNeeded()
         }
+    }
+
+    /** Copies the active profile's settings into another one, which is not loaded now. */
+    private suspend fun AppRoutingDesign.copyToOther() {
+        if (state.profile.isEmpty()) {
+            return showToast(R.string.route_no_profile, ToastDuration.Long)
+        }
+        if (state.settings.apps.isEmpty() && state.settings.sites.isEmpty()) {
+            return showToast(R.string.route_copy_nothing, ToastDuration.Long)
+        }
+
+        val others = withProfile { queryAll() }.filter { it.imported && it.uuid.toString() != state.profile }
+
+        if (others.isEmpty()) {
+            return showToast(R.string.route_copy_no_other, ToastDuration.Long)
+        }
+
+        val other = requestProfileChoice(getString(R.string.route_copy_choose), others) ?: return
+        val to = queryRoutingState(other)
+
+        // Without its nodes there is no telling which exits would be refused there.
+        if (to.error.isNotEmpty()) {
+            return showToast(getString(R.string.format_route_copy_error, other.name, to.error), ToastDuration.Long)
+        }
+
+        val patch = requestRouteCopy(other.name, state.settings, to) ?: return
+
+        patchRouting(to, patch)
+
+        showToast(getString(R.string.format_route_copied, other.name), ToastDuration.Long)
     }
 
     private suspend fun AppRoutingDesign.chooseFilter() {

@@ -69,29 +69,44 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override suspend fun queryRouting(): String {
-        return RoutingJson.encodeToString(RoutingState.serializer(), queryRoutingState())
+        return RoutingJson.encodeToString(RoutingState.serializer(), queryRoutingState(store.activeProfile))
     }
 
-    private suspend fun queryRoutingState(): RoutingState {
-        val active = store.activeProfile?.let { ImportedDao().queryByUUID(it) } ?: return RoutingState()
-        val loaded = RoutingStore(context).load(active.uuid)
+    override suspend fun queryRoutingOf(profile: String): String {
+        return RoutingJson.encodeToString(RoutingState.serializer(), queryRoutingState(UUID.fromString(profile)))
+    }
+
+    private suspend fun queryRoutingState(uuid: UUID?): RoutingState {
+        val profile = uuid?.let { ImportedDao().queryByUUID(it) } ?: return RoutingState()
+        val active = profile.uuid == store.activeProfile
+        val loaded = RoutingStore(context).load(profile.uuid)
         val state = RoutingState(
-            profile = active.uuid.toString(),
-            profileName = active.name,
+            profile = profile.uuid.toString(),
+            profileName = profile.name,
             settings = loaded.settings,
             damaged = loaded.damaged,
         )
 
-        active.ageSecretKey?.takeIf { it.isNotBlank() }?.let(Clash::setAgeSecretKey)
+        val key = profile.ageSecretKey?.takeIf { it.isNotBlank() }
+
+        key?.let(Clash::setAgeSecretKey)
 
         val info = try {
-            Clash.queryRouting(context.importedDir.resolve(active.uuid.toString()))
+            Clash.queryRouting(context.importedDir.resolve(profile.uuid.toString()))
         } catch (e: Exception) {
             return state.copy(error = e.message ?: "Unknown")
+        } finally {
+            // The core has one key for all it reads: back to the active profile's.
+            if (key != null && !active) {
+                Clash.setAgeSecretKey(
+                    store.activeProfile?.let { ImportedDao().queryByUUID(it) }?.ageSecretKey?.takeIf { it.isNotBlank() }
+                )
+            }
         }
 
-        val running = StatusProvider.serviceRunning && StatusProvider.currentProfile == active.name
-        val selections = SelectionDao().querySelections(active.uuid).associate { it.proxy to it.selected }
+        // By name alone it could be another profile that runs.
+        val running = active && StatusProvider.serviceRunning && StatusProvider.currentProfile == profile.name
+        val selections = SelectionDao().querySelections(profile.uuid).associate { it.proxy to it.selected }
         val names = info.targets.map { it.name }.toSet()
 
         return state.copy(
@@ -115,7 +130,8 @@ class ClashManager(private val context: Context) : IClashManager,
         )
 
         // Has the running profile loaded again, with everything it had selected.
-        context.sendOverrideChanged()
+        // Another one's settings are read when it is chosen.
+        if (UUID.fromString(profile) == store.activeProfile) context.sendOverrideChanged()
     }
 
     override suspend fun querySecrets(): String {
