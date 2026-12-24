@@ -177,6 +177,15 @@ object Clash {
         }
     }
 
+    /** The open connections as JSON: see [Connection.listFromJson]. */
+    fun queryConnections(): String {
+        return Bridge.nativeQueryConnections()
+    }
+
+    fun closeConnection(id: String) {
+        Bridge.nativeCloseConnection(id)
+    }
+
     /** What rules of the profile in [path] can use, whether or not the core runs it. */
     fun queryRouting(path: File): RoutingInfo {
         val response = RoutingJson.decodeFromString(

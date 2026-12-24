@@ -43,6 +43,8 @@ object Bridge {
         name: String
     )
 
+    external fun nativeQueryConnections(): String
+    external fun nativeCloseConnection(id: String)
     external fun nativeQueryRouting(path: String): String
     external fun nativeQuerySecrets(path: String): String
     external fun nativeTestProxy(completable: CompletableDeferred<Unit>, group: String, name: String)

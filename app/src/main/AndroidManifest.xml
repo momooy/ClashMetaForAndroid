@@ -188,6 +188,16 @@
             android:exported="false"
             android:label="@string/site_routing" />
         <activity
+            android:name=".BackupActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/backup" />
+        <activity
+            android:name=".ConnectionsActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/connections" />
+        <activity
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"

@@ -2,27 +2,18 @@ package com.github.kr328.clash.design
 
 import android.content.Context
 import android.view.View
-import androidx.appcompat.app.AlertDialog
-import androidx.core.widget.doOnTextChanged
 import androidx.recyclerview.widget.ConcatAdapter
-import com.github.kr328.clash.core.model.RouteTarget
 import com.github.kr328.clash.core.model.RoutingState
 import com.github.kr328.clash.core.model.SiteRoute
-import com.github.kr328.clash.core.util.SiteRules
 import com.github.kr328.clash.design.adapter.NoticeAdapter
 import com.github.kr328.clash.design.adapter.SiteRouteAdapter
+import com.github.kr328.clash.design.component.SiteEditResult
 import com.github.kr328.clash.design.component.label
-import com.github.kr328.clash.design.component.requestRouteChoice
+import com.github.kr328.clash.design.component.requestSiteRoute
 import com.github.kr328.clash.design.databinding.DesignSiteRoutingBinding
-import com.github.kr328.clash.design.databinding.DialogSiteRouteBinding
-import com.github.kr328.clash.design.model.RouteChoice
 import com.github.kr328.clash.design.util.*
-import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
-import kotlin.coroutines.resume
 
 class SiteRoutingDesign(context: Context) : Design<SiteRoutingDesign.Request>(context) {
     sealed class Request {
@@ -31,11 +22,6 @@ class SiteRoutingDesign(context: Context) : Design<SiteRoutingDesign.Request>(co
         data class Switch(val route: SiteRoute, val enabled: Boolean) : Request()
         object OpenProxy : Request()
         object ShowOrder : Request()
-    }
-
-    sealed class EditResult {
-        data class Save(val route: SiteRoute) : EditResult()
-        object Delete : EditResult()
     }
 
     private val binding = DesignSiteRoutingBinding
@@ -103,106 +89,8 @@ class SiteRoutingDesign(context: Context) : Design<SiteRoutingDesign.Request>(co
         )
     }
 
-    /** Asks for a website rule; null when nothing is to change. */
-    suspend fun requestEdit(initial: SiteRoute?, state: RoutingState): EditResult? {
-        return withContext(Dispatchers.Main) {
-            suspendCancellableCoroutine { ctx ->
-                val binding = DialogSiteRouteBinding.inflate(context.layoutInflater, context.root, false)
-                var target: RouteTarget? = initial?.target
-
-                val builder = MaterialAlertDialogBuilder(context)
-                    .setTitle(if (initial == null) R.string.route_add_site else R.string.route_edit_site)
-                    .setView(binding.root)
-                    .setPositiveButton(R.string.ok, null)
-                    .setNegativeButton(R.string.cancel) { _, _ -> }
-                    .setOnDismissListener { if (!ctx.isCompleted) ctx.resume(null) }
-
-                if (initial != null) {
-                    builder.setNeutralButton(R.string.delete) { _, _ ->
-                        if (!ctx.isCompleted) ctx.resume(EditResult.Delete)
-                    }
-                }
-
-                val dialog = builder.create()
-
-                fun type() = when (binding.typeGroup.checkedRadioButtonId) {
-                    R.id.type_domain -> SiteRoute.Type.Domain
-                    R.id.type_cidr -> SiteRoute.Type.Cidr
-                    else -> SiteRoute.Type.Suffix
-                }
-
-                fun text() = binding.textField.text?.toString().orEmpty()
-
-                fun update() {
-                    val value = SiteRules.normalize(type(), text())
-
-                    binding.textLayout.error = when {
-                        text().isBlank() || value != null -> null
-                        type() == SiteRoute.Type.Cidr -> context.getString(R.string.route_bad_cidr)
-                        SiteRules.isAddress(text()) -> context.getString(R.string.route_is_address)
-                        else -> context.getString(R.string.route_bad_domain)
-                    }
-                    binding.targetView.text = target?.let {
-                        context.getString(R.string.format_route_exit, it.label(context, state))
-                    } ?: context.getString(R.string.route_choose_exit)
-
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.isEnabled = value != null && target != null
-                }
-
-                binding.typeGroup.check(
-                    when (initial?.type) {
-                        SiteRoute.Type.Domain -> R.id.type_domain
-                        SiteRoute.Type.Cidr -> R.id.type_cidr
-                        else -> R.id.type_suffix
-                    }
-                )
-                binding.textField.setText(initial?.value.orEmpty())
-                binding.textField.doOnTextChanged { _, _, _, _ -> update() }
-                binding.typeGroup.setOnCheckedChangeListener { _, _ -> update() }
-                binding.targetView.setOnClickListener {
-                    launch {
-                        val choice = context.requestRouteChoice(
-                            context.getString(R.string.route_choose_exit),
-                            state,
-                            target?.let(RouteChoice::To),
-                            directSummary = context.getString(R.string.route_direct_site_summary),
-                            allowFollow = false,
-                        )
-
-                        if (choice is RouteChoice.To) {
-                            withContext(Dispatchers.Main) {
-                                target = choice.target
-
-                                update()
-                            }
-                        }
-                    }
-                }
-
-                dialog.setOnShowListener {
-                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                        val value = SiteRules.normalize(type(), text())
-                        val to = target
-
-                        if (value != null && to != null) {
-                            if (!ctx.isCompleted) {
-                                ctx.resume(EditResult.Save(SiteRoute(type(), value, to, initial?.enabled ?: true)))
-                            }
-
-                            dialog.dismiss()
-                        }
-                    }
-
-                    update()
-
-                    if (initial == null) binding.textField.requestTextInput()
-                }
-
-                ctx.invokeOnCancellation { dialog.dismiss() }
-
-                dialog.show()
-            }
-        }
+    suspend fun requestEdit(initial: SiteRoute?, state: RoutingState): SiteEditResult? {
+        return context.requestSiteRoute(initial, state, existing = initial != null)
     }
 
     init {

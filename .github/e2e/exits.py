@@ -48,7 +48,7 @@ class Handler(socketserver.BaseRequestHandler):
 
     def talk(self):
         c = self.request
-        c.settimeout(20)
+        c.settimeout(60)
         read(c, read(c, 2)[1])
         c.sendall(b"\5\0")
         command = read(c, 3)[1]

@@ -162,6 +162,13 @@ object ProfileProcessor {
         return subscriptionInfo
     }
 
+    /** Runs [block] while no profile is fetched, changed or deleted. */
+    suspend fun <T> exclusively(block: suspend () -> T): T = withContext(NonCancellable) {
+        processLock.withLock {
+            profileLock.withLock { block() }
+        }
+    }
+
     suspend fun delete(context: Context, uuid: UUID) {
         withContext(NonCancellable) {
             profileLock.withLock {

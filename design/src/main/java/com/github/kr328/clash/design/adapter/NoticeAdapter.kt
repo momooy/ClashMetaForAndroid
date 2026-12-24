@@ -14,6 +14,9 @@ class NoticeAdapter(private val context: Context) : RecyclerView.Adapter<NoticeA
 
     var notices: List<Notice> = emptyList()
         set(value) {
+            // Lists that refresh by themselves would lose a tap or their place.
+            if (value.map { it.text.toString() } == field.map { it.text.toString() }) return
+
             notifyItemRangeRemoved(0, field.size)
             field = value
             notifyItemRangeInserted(0, field.size)

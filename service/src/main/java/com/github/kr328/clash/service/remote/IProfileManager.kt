@@ -17,4 +17,14 @@ interface IProfileManager {
     suspend fun queryAll(): List<Profile>
     suspend fun queryActive(): Profile?
     suspend fun setActive(profile: Profile)
+
+    /**
+     * Writes a backup to the file [path] in this app's storage. Without a
+     * [password] anyone can read it. [ui] is kept as it is for the app.
+     */
+    suspend fun exportBackup(path: String, password: String, ui: String)
+
+    /** Both return a [com.github.kr328.clash.service.backup.BackupResult] as JSON. */
+    suspend fun inspectBackup(path: String, password: String): String
+    suspend fun importBackup(path: String, password: String): String
 }

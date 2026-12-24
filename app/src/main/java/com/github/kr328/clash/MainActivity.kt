@@ -68,6 +68,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(AppRoutingActivity::class.intent)
                         MainDesign.Request.OpenSiteRouting ->
                             startActivity(SiteRoutingActivity::class.intent)
+                        MainDesign.Request.OpenConnections ->
+                            startActivity(ConnectionsActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
                             startActivity(ProvidersActivity::class.intent)
                         MainDesign.Request.OpenLogs -> {

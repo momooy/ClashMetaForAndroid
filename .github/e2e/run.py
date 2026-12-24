@@ -288,6 +288,92 @@ def main():
             set_app("VMISS")
 
     if PART in ("", "tools"):
+        with section("connections"):
+            set_app("VMISS")
+            as_app("(sleep 50 | nc www.example.org 81 >/dev/null 2>&1 &) ; sleep 1")
+            open_main()
+            tap("连接")
+            need("www.example.org:81")
+            shown = texts()
+            shot("connections")
+            check("the connection shows its exit", "VMISS" in shown, shown)
+            tap("www.example.org:81")
+            shown = texts()
+            shot("connection")
+            check("its details name the setting behind it", any("你的应用设置：ProcessName com.android.shell" in t for t in shown), shown)
+            tap("改网站出口")
+            shown = texts()
+            check("the site is filled in, without an exit", "www.example.org" in shown and "选择出口" in shown, shown)
+            tap("选择出口")
+            tap("Taxi-JP-Reality")
+            tap(OK)
+            time.sleep(3)
+            shown = texts()
+            check("the changed connection is closed", "www.example.org:81" not in shown, shown)
+            back()
+            expect("the site goes where the connections page sent it", "Taxi-JP-Reality", host="www.example.org")
+            as_app("(sleep 50 | nc www.example.org 82 >/dev/null 2>&1 &) ; sleep 1")
+            open_main()
+            tap("连接")
+            tap("www.example.org:82")
+            tap("改网站出口")
+            check("the rule there is edited, not doubled", "删除" in texts(), texts())
+            tap("删除")
+            time.sleep(2)
+            back()
+            expect("without the site's rule the app's exit counts", "VMISS", host="www.example.org")
+
+    if PART in ("", "keeping"):
+        with section("backup"):
+            shell("rm -f /sdcard/Download/clash-*.backup")
+            settings = shell(f"cat {DATA}/files/routing/*.json")
+            open_main()
+            tap("设置")
+            tap("备份和恢复")
+            shot("backup")
+            tap("备份")
+            fill_passwords("e2e-backup-password", 2)
+            shot("backup-password")
+            tap(OK)
+            tap(re.compile("^(保存|SAVE|Save)$"))
+            time.sleep(3)
+            file = shell("ls /sdcard/Download/clash-*.backup").strip()
+            check("the backup is saved", file.endswith(".backup"), file)
+            raw = adb("exec-out", "cat", file, check=False)
+            check("it is encrypted", raw.startswith(b"CMFABAK1") and b"e2e-" not in raw, raw[:16])
+            check("no copy stays behind", "backup" not in shell(f"ls {DATA}/cache"), shell(f"ls {DATA}/cache"))
+
+            # As after a reinstall.
+            shell(f"pm clear {PKG}")
+            shell(f"appops set {PKG} ACTIVATE_VPN allow")
+            shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
+            time.sleep(2)
+            open_main()
+            tap("设置")
+            tap("备份和恢复")
+            tap("恢复")
+            time.sleep(2)
+            if find(re.compile(r"^clash-.*\.backup$"), 4) is None:
+                shot("picker")
+                tap(re.compile("根目录|Show roots"))
+                tap(re.compile("^(下载|Downloads?|下载内容)$"))
+            tap(re.compile(r"^clash-.*\.backup$"))
+            fill_passwords("wrong", 1)
+            tap(OK)
+            check("a wrong password is refused", find("密码不对，或文件已损坏。") is not None, texts())
+            fill_passwords("e2e-backup-password", 1)
+            tap(OK)
+            need(re.compile("包含这些订阅"))
+            shot("restore")
+            press("恢复")
+            time.sleep(4)
+            check("the settings are back", shell(f"cat {DATA}/files/routing/*.json") == settings)
+            open_main()
+            tap("点此启动")
+            check("the VPN starts with what was restored", wait_vpn(True), texts())
+            expect("after restoring", "VMISS", host="www.example.org")
+
+    if PART in ("", "tools"):
         with section("delay test"):
             set_app("VMISS")
             open_main()
@@ -340,6 +426,19 @@ def main():
                 print("no app here takes a file:", options)
 
     check("the app did not crash", "FATAL EXCEPTION" not in adb("logcat", "-d", "-b", "crash").decode(errors="replace"))
+
+
+def fill_passwords(text, count):
+    time.sleep(1)
+    fields = [n for n in phone.screen() if n.cls == "android.widget.EditText"]
+    check(f"asks for a password {count} times", len(fields) == count, len(fields))
+    for n in fields:
+        shell("input tap %d %d" % n.at)
+        time.sleep(0.5)
+        write(text)
+    # Only the keyboard goes.
+    if "mInputShown=true" in shell("dumpsys input_method"):
+        back()
 
 
 def update_profile():

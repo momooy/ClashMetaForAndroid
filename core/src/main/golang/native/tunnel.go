@@ -85,6 +85,16 @@ func testProxy(completable unsafe.Pointer, group, name C.c_string) {
 	}(C.GoString(group), C.GoString(name))
 }
 
+//export queryConnections
+func queryConnections() *C.char {
+	return marshalJson(tunnel.QueryConnections())
+}
+
+//export closeConnection
+func closeConnection(id C.c_string) {
+	tunnel.CloseConnection(C.GoString(id))
+}
+
 //export healthCheckAll
 func healthCheckAll() {
 	tunnel.HealthCheckAll()

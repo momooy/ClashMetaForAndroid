@@ -1,6 +1,7 @@
 package com.github.kr328.clash.service
 
 import android.content.Context
+import com.github.kr328.clash.service.backup.BackupManager
 import com.github.kr328.clash.service.data.Database
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.Pending
@@ -19,6 +20,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.io.FileNotFoundException
 import java.util.*
 
@@ -177,6 +179,16 @@ class ProfileManager(private val context: Context) : IProfileManager,
     override suspend fun setActive(profile: Profile) {
         ProfileProcessor.active(context, profile.uuid)
     }
+
+    override suspend fun exportBackup(path: String, password: String, ui: String) {
+        withContext(Dispatchers.IO) { BackupManager(context).export(File(path), password, ui) }
+    }
+
+    override suspend fun inspectBackup(path: String, password: String): String =
+        withContext(Dispatchers.IO) { BackupManager(context).inspect(File(path), password).toJson() }
+
+    override suspend fun importBackup(path: String, password: String): String =
+        withContext(Dispatchers.IO) { BackupManager(context).import(File(path), password).toJson() }
 
     private suspend fun resolveProfile(uuid: UUID): Profile? {
         val imported = ImportedDao().queryByUUID(uuid)

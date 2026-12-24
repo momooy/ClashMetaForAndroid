@@ -13,6 +13,14 @@ interface IClashManager {
     fun queryConfiguration(): UiConfiguration
     fun queryProviders(): ProviderList
 
+    /**
+     * The open connections as JSON, in parts: a phone can have more of them than
+     * one call between processes may carry. Part 0 looks afresh, the others go on
+     * with what it saw, and an empty part is the end.
+     */
+    fun queryConnections(part: Int): String
+    fun closeConnection(id: String)
+
     /** A [RoutingState] of the active profile, as JSON. */
     suspend fun queryRouting(): String
 

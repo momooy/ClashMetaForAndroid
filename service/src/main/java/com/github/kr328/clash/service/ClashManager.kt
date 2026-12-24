@@ -52,6 +52,22 @@ class ClashManager(private val context: Context) : IClashManager,
         return Clash.queryOverride(slot)
     }
 
+    private var connections: String = ""
+
+    override fun queryConnections(part: Int): String = synchronized(connectionsLock) {
+        if (part == 0) connections = Clash.queryConnections()
+
+        connections.drop(part * CONNECTIONS_PART).take(CONNECTIONS_PART).also {
+            if (it.isEmpty()) connections = ""
+        }
+    }
+
+    private val connectionsLock = Any()
+
+    override fun closeConnection(id: String) {
+        Clash.closeConnection(id)
+    }
+
     override suspend fun queryRouting(): String {
         return RoutingJson.encodeToString(RoutingState.serializer(), queryRoutingState())
     }
@@ -181,5 +197,10 @@ class ClashManager(private val context: Context) : IClashManager,
                 }
             }
         }
+    }
+
+    companion object {
+        /** Characters, of two bytes each on the way, well under Android's limit of 1 MB for all calls at once. */
+        private const val CONNECTIONS_PART = 100_000
     }
 }

@@ -60,6 +60,30 @@ class RoutingStore(private val directory: File, private val ownPackage: String) 
         File(directory, "$uuid.damaged").delete()
     }
 
+    /** Writes the settings to [target], or nothing when there are none. */
+    fun export(uuid: UUID, target: File): Unit = synchronized(lock) {
+        val settings = load(uuid).settings
+
+        if (settings.apps.isEmpty() && settings.sites.isEmpty()) return
+
+        target.parentFile?.mkdirs()
+        target.writeText(RoutingJson.encodeToString(RoutingSettings.serializer(), settings))
+    }
+
+    /** Takes over the settings in [source] as a whole; without that file there are none after this. */
+    fun import(uuid: UUID, source: File): Unit = synchronized(lock) {
+        delete(uuid)
+
+        if (!source.isFile) return
+
+        val settings = RoutingJson.decodeFromString(RoutingSettings.serializer(), source.readText())
+
+        require(settings.version <= RoutingSettings.VERSION) { "Version ${settings.version}" }
+
+        // Checks every setting, as if the user had just made it.
+        save(uuid, RoutingSettings().patched(RoutingPatch(apps = settings.apps, putSites = settings.sites), ownPackage))
+    }
+
     private fun save(uuid: UUID, settings: RoutingSettings) {
         directory.mkdirs()
 

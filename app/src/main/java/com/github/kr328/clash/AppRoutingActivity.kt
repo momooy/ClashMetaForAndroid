@@ -1,42 +1,26 @@
 package com.github.kr328.clash
 
-import com.github.kr328.clash.common.Global
-import com.github.kr328.clash.core.model.AppRoute
 import com.github.kr328.clash.core.model.RouteTarget
-import com.github.kr328.clash.core.model.RoutingPatch
 import com.github.kr328.clash.core.model.RoutingState
 import com.github.kr328.clash.design.AppRoutingDesign
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.adapter.NoticeAdapter
 import com.github.kr328.clash.design.component.*
-import com.github.kr328.clash.design.model.AppInfo
 import com.github.kr328.clash.design.model.AppRouteItem
-import com.github.kr328.clash.design.model.RouteChoice
 import com.github.kr328.clash.design.model.RouteStatus
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.showExceptionToast
-import com.github.kr328.clash.design.util.toAppInfo
 import com.github.kr328.clash.service.model.AccessControl
-import com.github.kr328.clash.service.model.AccessControlMode
-import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.util.*
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.NonCancellable
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.resume
 
 class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
-    private class InstalledApp(val info: AppInfo, val system: Boolean, val sharedUid: String)
-
     /** Which apps the list shows. */
     private sealed class Filter {
         object All : Filter()
@@ -46,25 +30,21 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
         data class To(val target: RouteTarget) : Filter()
     }
 
-    private lateinit var service: ServiceStore
+    private lateinit var editor: AppRouteEditor
     private var state = RoutingState()
-    private var installed: List<InstalledApp> = emptyList()
     private var filter: Filter = Filter.All
 
-    /** What the running VPN was started with. */
-    private lateinit var applied: AccessControl
-
     override suspend fun main() {
-        service = ServiceStore(this)
-        applied = withContext(Dispatchers.IO) { service.accessControl }
+        editor = AppRouteEditor(this)
+        editor.init()
 
-        defer { restartVpnIfNeeded() }
+        defer { editor.restartVpnIfNeeded() }
 
         val design = AppRoutingDesign(this, uiStore.accessControlSystemApp)
 
         setContentDesign(design)
 
-        installed = withContext(Dispatchers.IO) { loadApps() }
+        editor.loadApps()
 
         design.reload()
 
@@ -99,7 +79,14 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
 
     private suspend fun AppRoutingDesign.handle(request: AppRoutingDesign.Request) {
         when (request) {
-            is AppRoutingDesign.Request.Choose -> choose(request.packages)
+            is AppRoutingDesign.Request.Choose -> {
+                val message = editor.choose(request.packages, state) ?: return
+
+                stopSelecting()
+                reload()
+
+                if (message.isNotEmpty()) showToast(message, ToastDuration.Long)
+            }
             is AppRoutingDesign.Request.ShowSystemApps -> {
                 uiStore.accessControlSystemApp = request.show
 
@@ -107,83 +94,8 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
             }
             AppRoutingDesign.Request.ChooseFilter -> chooseFilter()
             AppRoutingDesign.Request.ShowOrder -> showRouteOrder(state)
-            AppRoutingDesign.Request.RestartVpn -> restartVpnIfNeeded()
+            AppRoutingDesign.Request.RestartVpn -> editor.restartVpnIfNeeded()
         }
-    }
-
-    private suspend fun AppRoutingDesign.choose(chosen: Set<String>) {
-        if (state.profile.isEmpty()) {
-            return showToast(R.string.route_no_profile, ToastDuration.Long)
-        }
-
-        // Android tells the core only the uid behind a connection, so apps that
-        // share one can only be sent to the same place.
-        val apps = chosen + installed.filter { it.sharedUid.isNotEmpty() }
-            .groupBy { it.sharedUid }.values
-            .filter { group -> group.any { it.info.packageName in chosen } }
-            .flatMap { group -> group.map { it.info.packageName } }
-        val access = withContext(Dispatchers.IO) { service.accessControl }
-
-        val title = if (chosen.size == 1) labelOf(chosen.single()) else getString(R.string.format_route_selected, chosen.size)
-        val current = apps.map { currentOf(it, access) }.distinct().singleOrNull()
-        val choice = requestRouteChoice(
-            title,
-            state,
-            current,
-            bypassSummary = getString(
-                when (access.mode) {
-                    AccessControlMode.AcceptAll -> R.string.route_bypass_summary_all
-                    AccessControlMode.DenySelected -> R.string.route_bypass_summary_deny
-                    AccessControlMode.AcceptSelected -> R.string.route_bypass_summary_accept
-                }
-            ),
-        ) ?: return
-
-        val nextAccess = if (choice is RouteChoice.Bypass) {
-            if (access.bypassChangesMode && !confirmMode(access, apps)) return
-
-            access.bypass(apps)
-        } else {
-            access.capture(apps)
-        }
-
-        if (nextAccess != access) {
-            withContext(Dispatchers.IO) { service.accessControl = nextAccess }
-        }
-
-        val route = (choice as? RouteChoice.To)?.target
-        val shared = installed.associate { it.info.packageName to it.sharedUid }
-
-        patchRouting(state, RoutingPatch(apps = apps.associateWith { name ->
-            route?.let { AppRoute(it, shared[name].orEmpty()) }
-        }))
-
-        stopSelecting()
-        reload()
-
-        val others = apps - chosen
-
-        if (others.isNotEmpty()) {
-            showToast(
-                getString(R.string.format_route_shared_uid, others.joinToString { labelOf(it) }),
-                ToastDuration.Long
-            )
-        }
-    }
-
-    private suspend fun confirmMode(access: AccessControl, apps: Set<String>): Boolean {
-        val known = installed.map { it.info.packageName }.toSet()
-        val wakened = access.wakenedBy(apps).filter { it in known }
-        val message = buildString {
-            append(getString(R.string.route_mode_change))
-
-            if (wakened.isNotEmpty()) {
-                append("\n\n")
-                append(getString(R.string.format_route_mode_wakened, wakened.size, wakened.joinToString { labelOf(it) }))
-            }
-        }
-
-        return requestConfirm(getString(R.string.route_bypass), message, getString(R.string.ok))
     }
 
     private suspend fun AppRoutingDesign.chooseFilter() {
@@ -225,14 +137,14 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
     private suspend fun AppRoutingDesign.show(name: String = filterName) {
         filterName = name
 
-        val access = withContext(Dispatchers.IO) { service.accessControl }
+        val access = editor.accessControl()
         val all = withContext(Dispatchers.Default) {
-            installed.map { itemOf(it, access) }.sortedWith(
+            editor.installed.map { itemOf(it, access) }.sortedWith(
                 compareBy<AppRouteItem> { it.status == RouteStatus.Follow }
                     .thenBy(String.CASE_INSENSITIVE_ORDER) { it.app.label }
             )
         }
-        val system = installed.filter { it.system }.map { it.info.packageName }.toSet()
+        val system = editor.installed.filter { it.system }.map { it.info.packageName }.toSet()
         val shown = all.filter {
             when (val f = filter) {
                 // A system app with a setting is always there to be seen.
@@ -253,14 +165,14 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
     }
 
     private fun AppRoutingDesign.accessNotices(access: AccessControl): List<NoticeAdapter.Notice> {
-        if (!clashRunning || access == applied) return emptyList()
+        if (!editor.needsRestart(access)) return emptyList()
 
         return listOf(NoticeAdapter.Notice(getString(R.string.route_vpn_restart)) {
             requests.trySend(AppRoutingDesign.Request.RestartVpn)
         })
     }
 
-    private fun itemOf(app: InstalledApp, access: AccessControl): AppRouteItem {
+    private fun itemOf(app: AppRouteEditor.InstalledApp, access: AccessControl): AppRouteItem {
         val name = app.info.packageName
         val target = state.settings.apps[name]?.target
         val bypassed = access.isBypassed(name)
@@ -277,64 +189,10 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
         return AppRouteItem(app.info, target, bypassed, status, text)
     }
 
-    private fun currentOf(packageName: String, access: AccessControl): RouteChoice {
-        if (access.isBypassed(packageName)) return RouteChoice.Bypass
-
-        return state.settings.apps[packageName]?.let { RouteChoice.To(it.target) } ?: RouteChoice.Follow
-    }
-
-    private fun labelOf(packageName: String): String {
-        return installed.firstOrNull { it.info.packageName == packageName }?.info?.label ?: packageName
-    }
-
-    @Suppress("DEPRECATION")
-    private fun loadApps(): List<InstalledApp> {
-        val packages = queryNetworkPackages()
-        // Counted over all packages, as the core's list of names is.
-        val sharing = packageManager.getInstalledPackages(0)
-            .mapNotNull { it.sharedUserId?.takeIf(String::isNotBlank) }
-            .groupingBy { it }.eachCount()
-
-        return packages.map {
-            val shared = it.sharedUserId.orEmpty()
-
-            InstalledApp(it.toAppInfo(packageManager), it.isSystemApp, if ((sharing[shared] ?: 0) > 1) shared else "")
-        }
-    }
-
     /** Leaving for another app is leaving the page too, and Android may end it there without a word. */
     override fun onStop() {
         super.onStop()
 
-        if (::applied.isInitialized) {
-            Global.launch { restartVpnIfNeeded() }
-        }
-    }
-
-    /** Access control counts only when the VPN is set up, unlike rules. Never stops half way. */
-    private suspend fun restartVpnIfNeeded() {
-        withContext(NonCancellable + Dispatchers.IO) {
-            restarting.withLock {
-                val current = service.accessControl
-
-                if (clashRunning && current != applied) {
-                    applicationContext.stopClashService()
-                    withTimeoutOrNull(RESTART_TIMEOUT) {
-                        while (clashRunning) {
-                            delay(100)
-                        }
-                    }
-                    applicationContext.startClashService()
-                }
-
-                applied = current
-            }
-        }
-    }
-
-    companion object {
-        private const val RESTART_TIMEOUT = 10_000L
-
-        private val restarting = Mutex()
+        if (::editor.isInitialized) editor.leave()
     }
 }

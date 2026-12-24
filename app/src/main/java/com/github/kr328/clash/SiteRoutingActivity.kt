@@ -6,6 +6,7 @@ import com.github.kr328.clash.core.model.RoutingState
 import com.github.kr328.clash.core.model.SiteRoute
 import com.github.kr328.clash.design.R
 import com.github.kr328.clash.design.SiteRoutingDesign
+import com.github.kr328.clash.design.component.SiteEditResult
 import com.github.kr328.clash.design.component.showRouteOrder
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.design.util.showExceptionToast
@@ -80,9 +81,9 @@ class SiteRoutingActivity : BaseActivity<SiteRoutingDesign>() {
         val removed = listOfNotNull(initial)
 
         when (val result = requestEdit(initial, state)) {
-            is SiteRoutingDesign.EditResult.Save ->
+            is SiteEditResult.Save ->
                 patchRouting(state, RoutingPatch(removeSites = removed, putSites = listOf(result.route)))
-            SiteRoutingDesign.EditResult.Delete ->
+            SiteEditResult.Delete ->
                 patchRouting(state, RoutingPatch(removeSites = removed))
             null -> return
         }
