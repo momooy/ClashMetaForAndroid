@@ -83,7 +83,7 @@ go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel
 ./gradlew core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
 ```
 
-每次推送后，工作流还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。
+每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。
 
 ## 以后维护
 

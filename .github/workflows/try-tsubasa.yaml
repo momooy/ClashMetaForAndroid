@@ -1,0 +1,85 @@
+name: Try (Tsubasa)
+
+# Uses the app on an emulator: routing by app and by site, access control, an
+# update, a node that goes, the delay test and sharing a log (.github/e2e).
+# It runs after each build, and on the last build when only the test changes.
+
+on:
+  workflow_call:
+    inputs:
+      run:
+        description: The workflow run that has the APK
+        required: true
+        type: string
+  push:
+    branches:
+      - feature/tsubasa-proxy
+    paths:
+      - .github/e2e/**
+      - .github/workflows/try-tsubasa.yaml
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  Try:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/e2e
+
+      - name: Find the APK
+        id: apk
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN: ${{ inputs.run }}
+        run: |
+          if [ -z "$RUN" ]; then
+            RUN=$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=cmfa-tsubasa-universal&per_page=30" \
+              --jq "[.artifacts[] | select(.expired | not) | select(.workflow_run.head_branch == \"$GITHUB_REF_NAME\")][0].workflow_run.id")
+          fi
+          echo "The APK of run $RUN"
+          echo "run=$RUN" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@v7
+        with:
+          name: cmfa-tsubasa-universal
+          path: apk
+          run-id: ${{ steps.apk.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - name: Emulator
+        shell: bash
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+          python3 -m pip install --quiet pillow || sudo apt-get install -y python3-pil
+          # avdmanager and the emulator do not agree on the default place.
+          export ANDROID_AVD_HOME=$HOME/.android/avd
+          mkdir -p "$ANDROID_AVD_HOME"
+          bin=$ANDROID_HOME/cmdline-tools/latest/bin
+          image='system-images;android-34;default;x86_64'
+          yes 2>/dev/null | $bin/sdkmanager --licenses >/dev/null || true
+          $bin/sdkmanager --install emulator platform-tools "$image" >/dev/null
+          echo no | $bin/avdmanager create avd -n phone -k "$image" -d pixel_5
+          nohup "$ANDROID_HOME/emulator/emulator" -avd phone -no-window -no-audio -no-boot-anim -no-snapshot \
+            -gpu swiftshader_indirect -memory 4096 -cores 4 >emulator.log 2>&1 &
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          if ! timeout 180 adb wait-for-device; then
+            tail -50 emulator.log
+            df -h / ; ls -la "$ANDROID_AVD_HOME"
+            exit 1
+          fi
+          timeout 400 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 3; done' ||
+            { tail -50 emulator.log; exit 1; }
+
+      - name: Try it
+        shell: bash
+        run: |
+          export PATH=$ANDROID_HOME/platform-tools:$PATH
+          python3 -u .github/e2e/run.py apk/*-universal-*.apk com.github.momooy.clash.tsubasa.alpha
