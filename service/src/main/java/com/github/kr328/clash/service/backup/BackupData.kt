@@ -30,6 +30,15 @@ data class BackupData(
     /** The app's own look and lists; the service only carries it. */
     val ui: String = "",
 ) {
+    /** Without what changes by itself, and in one order. */
+    fun asSetUp(): BackupData = copy(
+        createdAt = 0,
+        profiles = profiles.map {
+            it.copy(upload = 0, download = 0, total = 0, expire = 0, selections = it.selections.toSortedMap())
+        }.sortedBy { it.uuid },
+        settings = settings.copy(accessControlPackages = settings.accessControlPackages.toSortedSet()),
+    )
+
     companion object {
         const val VERSION = 1
     }

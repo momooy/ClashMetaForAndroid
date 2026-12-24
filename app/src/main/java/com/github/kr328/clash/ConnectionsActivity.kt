@@ -1,5 +1,6 @@
 package com.github.kr328.clash
 
+import android.text.format.DateUtils
 import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.core.model.Connection
 import com.github.kr328.clash.core.model.RoutingPatch
@@ -23,15 +24,18 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import java.text.SimpleDateFormat
+import java.util.*
 import java.util.concurrent.TimeUnit
 
-/** What is connected right now and by which exit, with a way to change that. */
+/** What is connected right now or was a while ago, by which exit, with a way to change that. */
 class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
     private lateinit var editor: AppRouteEditor
     private var state = RoutingState()
     private var connections: List<Connection> = emptyList()
     private var keyword = ""
     private var paused = false
+    private var closed = false
 
     override suspend fun main() {
         editor = AppRouteEditor(this)
@@ -86,6 +90,13 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
     private suspend fun ConnectionsDesign.handle(request: ConnectionsDesign.Request) {
         when (request) {
             is ConnectionsDesign.Request.Open -> open(request.item)
+            is ConnectionsDesign.Request.ShowClosed -> {
+                closed = request.closed
+                connections = emptyList()
+
+                refresh(always = true)
+                scrollToTop()
+            }
             ConnectionsDesign.Request.Search -> {
                 keyword = requestKeyword(keyword)
 
@@ -109,7 +120,7 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
         val connection = item.connection
         val apps = editor.appsOf(connection.app)
 
-        when (requestAction(item.title, detailsOf(item), apps.isNotEmpty())) {
+        when (requestAction(item.title, detailsOf(item), apps.isNotEmpty(), open = connection.end == 0L)) {
             ConnectionsDesign.Action.App -> {
                 val message = editor.choose(apps.map { it.info.packageName }.toSet(), state) ?: return
 
@@ -145,22 +156,24 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
     }
 
     /** Looks at the connections again, unless the list is to stand still. */
-    private suspend fun ConnectionsDesign.refresh() {
-        if (!clashRunning) {
+    private suspend fun ConnectionsDesign.refresh(always: Boolean = false) {
+        if (!clashRunning && !closed) {
             connections = emptyList()
-        } else if (!paused) {
-            connections = withContext(Dispatchers.Default) { Connection.listFromJson(queryConnections()) }
+        } else if (!paused || always) {
+            val closed = closed
+
+            connections = withContext(Dispatchers.Default) { Connection.listFromJson(queryConnections(closed)) }
         }
 
         show()
     }
 
-    private suspend fun queryConnections(): String = withClash {
+    private suspend fun queryConnections(closed: Boolean): String = withClash {
         buildString {
             var part = 0
 
             while (true) {
-                val text = queryConnections(part++)
+                val text = if (closed) queryClosedConnections(part++) else queryConnections(part++)
 
                 if (text.isEmpty()) break
 
@@ -192,6 +205,9 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
                 })
             }
             when {
+                closed && items.isNotEmpty() ->
+                    add(NoticeAdapter.Notice(getString(R.string.connections_closed_text)))
+                closed -> add(NoticeAdapter.Notice(getString(R.string.connections_closed_empty)))
                 !clashRunning -> add(NoticeAdapter.Notice(getString(R.string.connections_not_running)))
                 items.isEmpty() -> add(NoticeAdapter.Notice(getString(R.string.connections_empty)))
             }
@@ -199,7 +215,7 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
     }
 
     private fun ConnectionItem.matches(keyword: String): Boolean {
-        return keyword.isEmpty() || listOf(title, app, exit, rule, connection.address, connection.app)
+        return keyword.isEmpty() || listOf(title, app, exit, rule, traffic, connection.address, connection.app)
             .any { it.contains(keyword, ignoreCase = true) }
     }
 
@@ -216,13 +232,49 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
             },
             exit = exitOf(connection),
             rule = ruleOf(connection),
-            traffic = getString(
-                R.string.format_connections_traffic,
-                connection.network.uppercase(),
-                connection.upload.toBytesString(),
-                connection.download.toBytesString(),
-            ),
+            traffic = if (connection.end == 0L) trafficOf(connection) else endOf(connection),
+            trouble = connection.end != 0L && when (connection.outcome) {
+                Connection.Outcome.Failed -> true
+                // UDP is often not answered, and nothing asked needs no answer.
+                Connection.Outcome.NoAnswer -> connection.network == "tcp" && connection.upload > 0
+                Connection.Outcome.Rejected, Connection.Outcome.Closed -> false
+            },
         )
+    }
+
+    private fun trafficOf(connection: Connection): String = getString(
+        R.string.format_connections_traffic,
+        connection.network.uppercase(),
+        connection.upload.toBytesString(),
+        connection.download.toBytesString(),
+    )
+
+    /** When and how it ended. */
+    private fun endOf(connection: Connection): String {
+        val time = timeOf(connection.end)
+        val end = when (connection.outcome) {
+            Connection.Outcome.Closed -> getString(R.string.format_connections_ended, time, trafficOf(connection))
+            Connection.Outcome.NoAnswer -> getString(R.string.format_connections_no_answer, time)
+            Connection.Outcome.Rejected -> getString(R.string.format_connections_rejected, time)
+            Connection.Outcome.Failed -> getString(R.string.format_connections_failed, time, causeOf(connection))
+        }
+
+        return if (connection.count > 1) getString(R.string.format_connections_times, end, connection.count) else end
+    }
+
+    private fun causeOf(connection: Connection): String = when (connection.cause) {
+        Connection.Cause.Timeout -> getString(R.string.connections_cause_timeout)
+        Connection.Cause.Refused -> getString(R.string.connections_cause_refused)
+        Connection.Cause.Name -> getString(R.string.connections_cause_name)
+        Connection.Cause.NoNetwork -> getString(R.string.connections_cause_network)
+        Connection.Cause.CutOff -> getString(R.string.connections_cause_cut_off)
+        Connection.Cause.Unknown -> connection.error
+    }
+
+    private fun timeOf(time: Long): String {
+        val pattern = if (DateUtils.isToday(time)) "HH:mm:ss" else "MM-dd HH:mm:ss"
+
+        return SimpleDateFormat(pattern, Locale.ROOT).format(Date(time))
     }
 
     private fun exitOf(connection: Connection): String {
@@ -255,6 +307,18 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
         appendLine(getString(R.string.format_route_exit, item.exit))
         appendLine(item.rule)
         append(item.traffic)
+        if (item.connection.end != 0L) {
+            if (item.connection.outcome == Connection.Outcome.NoAnswer) {
+                append("\n")
+                append(trafficOf(item.connection))
+            }
+            append("\n")
+            append(getString(R.string.format_connections_started, timeOf(item.connection.start)))
+            if (item.connection.error.isNotEmpty()) {
+                append("\n\n")
+                append(getString(R.string.format_connections_error, item.connection.error))
+            }
+        }
         if (state.settings.source(item.connection) == Connection.Source.Site) {
             append("\n\n")
             append(getString(R.string.connections_site_first))

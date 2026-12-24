@@ -7,8 +7,11 @@ import com.github.kr328.clash.AppCrashedActivity
 import com.github.kr328.clash.common.Global
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.common.util.intent
+import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.service.backup.AutoBackup
 import com.github.kr328.clash.store.AppStore
 import com.github.kr328.clash.util.ApplicationObserver
+import com.github.kr328.clash.util.UiBackup
 import com.github.kr328.clash.util.verifyApk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
@@ -40,6 +43,12 @@ object Remote {
                 Log.d("App becomes invisible")
                 service.unbind()
                 broadcasts.unregister()
+
+                Global.launch(Dispatchers.IO) {
+                    AutoBackup.request(Global.application) {
+                        UiBackup.export(Global.application, UiStore(Global.application))
+                    }
+                }
             }
         }
 

@@ -198,6 +198,11 @@
             android:exported="false"
             android:label="@string/connections" />
         <activity
+            android:name=".UsageActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/usage" />
+        <activity
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"

@@ -3,6 +3,7 @@ package com.github.kr328.clash.service.clash
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.service.clash.module.Module
+import com.github.kr328.clash.service.usage.UsageBook
 import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -50,6 +51,9 @@ fun CoroutineScope.clashRuntime(block: suspend ClashRuntimeScope.() -> Unit): Cl
                         withContext(NonCancellable) {
                             Clash.reset()
                             Clash.clearOverride(Clash.OverrideSlot.Session)
+
+                            // The connections it closed, to their last byte.
+                            UsageBook.shared.flush()
 
                             Log.d("ClashRuntime: destroyed")
                         }

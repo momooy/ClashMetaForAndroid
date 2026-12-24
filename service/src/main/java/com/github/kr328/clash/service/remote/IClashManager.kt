@@ -19,7 +19,13 @@ interface IClashManager {
      * with what it saw, and an empty part is the end.
      */
     fun queryConnections(part: Int): String
+
+    /** The same for connections that are over, the newest first. */
+    fun queryClosedConnections(part: Int): String
     fun closeConnection(id: String)
+
+    /** Has all usage up to now in the files of [com.github.kr328.clash.service.usage.UsageStore]. */
+    fun saveUsage()
 
     /** A [RoutingState] of the active profile, as JSON. */
     suspend fun queryRouting(): String

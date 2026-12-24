@@ -3,15 +3,12 @@ package tunnel
 import (
 	"sort"
 	"strings"
-	"sync"
 	"time"
 
-	"github.com/metacubex/mihomo/component/process"
-	C "github.com/metacubex/mihomo/constant"
 	"github.com/metacubex/mihomo/tunnel/statistic"
 )
 
-// Connection is an open connection as the connections page shows it.
+// Connection is a connection as the connections page shows it.
 type Connection struct {
 	ID       string `json:"id"`
 	Network  string `json:"network"`
@@ -27,42 +24,27 @@ type Connection struct {
 	Download int64  `json:"download"`
 	Start    int64  `json:"start"`
 
+	End   int64  `json:"end,omitempty"`   // when it ended, if it has
+	Error string `json:"error,omitempty"` // why it did not come about
+	Count int    `json:"count,omitempty"` // how often it did not, for failures and rejections
+
 	started time.Time
 }
 
-// The core looks for the app behind a connection only when a rule asks. For the
-// others it is looked up here, once each, as Android can still tell while the
-// connection is open.
-var (
-	askedLock sync.Mutex
-	askedApps = map[string]string{}
-)
-
 // QueryConnections lists the open connections, the newest first.
 func QueryConnections() []*Connection {
-	askedLock.Lock()
-	defer askedLock.Unlock()
+	r := recorded
+	r.mu.Lock()
+	defer r.mu.Unlock()
 
-	list := []*Connection{}
-	asked := map[string]string{}
+	r.look()
 
-	statistic.DefaultManager.Range(func(c statistic.Tracker) bool {
-		if info := c.Info(); info != nil && info.Metadata != nil && info.Metadata.Type != C.INNER {
-			c := describeConnection(info)
-			if c.App == "" {
-				app, ok := askedApps[c.ID]
-				if !ok {
-					app, _ = process.FindPackageName(info.Metadata)
-				}
-				asked[c.ID] = app
-				c.App = app
-			}
-			list = append(list, c)
+	list := make([]*Connection, 0, len(r.open))
+	for info, known := range r.open {
+		if known.ended == nil && known.app != CoreApp {
+			list = append(list, describeConnection(info, known.app))
 		}
-		return true
-	})
-
-	askedApps = asked
+	}
 
 	sort.Slice(list, func(i, j int) bool {
 		if !list[i].started.Equal(list[j].started) {
@@ -74,30 +56,27 @@ func QueryConnections() []*Connection {
 	return list
 }
 
-func describeConnection(info *statistic.TrackerInfo) *Connection {
+func describeConnection(info *statistic.TrackerInfo, app string) *Connection {
 	m := info.Metadata
 	c := &Connection{
 		ID:       info.UUID.String(),
 		Network:  m.NetWork.String(),
-		App:      m.Process,
+		App:      app,
 		Host:     strings.TrimSuffix(m.RuleHost(), "."),
 		Port:     int(m.DstPort),
 		Rule:     info.Rule,
 		Payload:  info.RulePayload,
 		Upload:   info.UploadTotal.Load(),
 		Download: info.DownloadTotal.Load(),
-		Start:    info.Start.UnixNano() / int64(time.Millisecond),
+		Start:    milliseconds(info.Start),
 		started:  info.Start,
 	}
 	if m.DstIP.IsValid() {
 		c.Address = m.DstIP.String()
 	}
-	// The chain runs from the node back to what the rule named.
-	if n := len(info.Chain); n > 0 {
-		c.Exit = info.Chain[0]
-		if n > 1 {
-			c.Via = info.Chain[n-1]
-		}
+	c.Exit = exitOf(info.Chain)
+	if n := len(info.Chain); n > 1 {
+		c.Via = info.Chain[n-1]
 	}
 	return c
 }

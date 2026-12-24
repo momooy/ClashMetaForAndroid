@@ -5,7 +5,7 @@ import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
 
-/** An open connection (tunnel/connections.go). */
+/** An open connection, or one that is over (tunnel/connections.go). */
 @Serializable
 data class Connection(
     @SerialName("id") val id: String,
@@ -25,9 +25,43 @@ data class Connection(
     @SerialName("upload") val upload: Long = 0,
     @SerialName("download") val download: Long = 0,
     @SerialName("start") val start: Long = 0,
+    /** When it ended; 0 while it is open. */
+    @SerialName("end") val end: Long = 0,
+    /** Why it did not come about, in the core's words. */
+    @SerialName("error") val error: String = "",
+    /** How often it was tried; 0 for a connection that came about. */
+    @SerialName("count") val count: Int = 0,
 ) {
     val target: String
         get() = host.ifEmpty { address }
+
+    /** What became of a connection that is over. */
+    enum class Outcome { Rejected, Failed, NoAnswer, Closed }
+
+    val outcome: Outcome
+        get() = when {
+            error.isNotEmpty() -> Outcome.Failed
+            exit == "REJECT" || exit == "REJECT-DROP" -> Outcome.Rejected
+            download == 0L -> Outcome.NoAnswer
+            else -> Outcome.Closed
+        }
+
+    /** What usually lies behind [error]. */
+    enum class Cause { Timeout, Refused, Name, NoNetwork, CutOff, Unknown }
+
+    val cause: Cause
+        get() {
+            fun has(vararg words: String) = words.any { error.contains(it, ignoreCase = true) }
+
+            return when {
+                has("couldn't find ip", "no such host", "dns resolve failed", "resolve ip", "ip not found") -> Cause.Name
+                has("network is unreachable", "no route to host", "network is down") -> Cause.NoNetwork
+                has("connection refused") -> Cause.Refused
+                has("timeout", "timed out", "deadline exceeded") -> Cause.Timeout
+                has("connection reset", "broken pipe", "EOF") -> Cause.CutOff
+                else -> Cause.Unknown
+            }
+        }
 
     /** Whose rule chose the exit. */
     enum class Source { Site, App, Subscription }

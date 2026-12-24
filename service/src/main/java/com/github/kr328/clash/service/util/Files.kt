@@ -16,6 +16,10 @@ val Context.processingDir: File
 val Context.routingDir: File
     get() = filesDir.resolve("routing")
 
+/** What went through each node, a file for each day (UsageStore). */
+val Context.usageDir: File
+    get() = filesDir.resolve("usage")
+
 val File.directoryLastModified: Long?
     get() {
         return walk().map { it.lastModified() }.maxOrNull()

@@ -1,6 +1,7 @@
 package com.github.kr328.clash.service
 
 import android.content.Context
+import com.github.kr328.clash.service.backup.AutoBackup
 import com.github.kr328.clash.service.backup.BackupManager
 import com.github.kr328.clash.service.data.Database
 import com.github.kr328.clash.service.data.ImportedDao
@@ -189,6 +190,15 @@ class ProfileManager(private val context: Context) : IProfileManager,
 
     override suspend fun importBackup(path: String, password: String): String =
         withContext(Dispatchers.IO) { BackupManager(context).import(File(path), password).toJson() }
+
+    override suspend fun queryAutoBackup(): String =
+        withContext(Dispatchers.IO) { AutoBackup(context).status().toJson() }
+
+    override suspend fun setAutoBackup(folder: String, password: String?): String =
+        withContext(Dispatchers.IO) { AutoBackup(context).set(folder, password).toJson() }
+
+    override suspend fun runAutoBackup(ui: String): String =
+        withContext(Dispatchers.IO) { AutoBackup(context).run(ui, always = true).toJson() }
 
     private suspend fun resolveProfile(uuid: UUID): Profile? {
         val imported = ImportedDao().queryByUUID(uuid)

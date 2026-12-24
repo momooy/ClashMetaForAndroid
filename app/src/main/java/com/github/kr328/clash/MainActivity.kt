@@ -18,6 +18,7 @@ import com.github.kr328.clash.common.util.ticker
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.log.LogShare
+import com.github.kr328.clash.service.backup.AutoBackupStatus
 import com.github.kr328.clash.util.startClashService
 import com.github.kr328.clash.util.stopClashService
 import com.github.kr328.clash.util.withClash
@@ -48,7 +49,11 @@ class MainActivity : BaseActivity<MainDesign>() {
                         Event.ActivityStart,
                         Event.ServiceRecreated,
                         Event.ClashStop, Event.ClashStart,
-                        Event.ProfileLoaded, Event.ProfileChanged -> design.fetch()
+                        Event.ProfileLoaded, Event.ProfileChanged -> {
+                            design.fetch()
+
+                            if (it == Event.ActivityStart) design.warnOfBackup()
+                        }
                         else -> Unit
                     }
                 }
@@ -70,6 +75,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(SiteRoutingActivity::class.intent)
                         MainDesign.Request.OpenConnections ->
                             startActivity(ConnectionsActivity::class.intent)
+                        MainDesign.Request.OpenUsage ->
+                            startActivity(UsageActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
                             startActivity(ProvidersActivity::class.intent)
                         MainDesign.Request.OpenLogs -> {
@@ -111,6 +118,21 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         withProfile {
             setProfileName(queryActive()?.name)
+        }
+    }
+
+    /** Nobody is there when an automatic backup fails, so it is said here, once each. */
+    private suspend fun MainDesign.warnOfBackup() {
+        val status = AutoBackupStatus.fromJson(withProfile { queryAutoBackup() })
+
+        if (status.failure == null || status.failedAt == backupWarned) return
+
+        backupWarned = status.failedAt
+
+        showToast(DesignR.string.auto_backup_failed, ToastDuration.Indefinite) {
+            setAction(DesignR.string.auto_backup_look) {
+                startActivity(BackupActivity::class.intent)
+            }
         }
     }
 
@@ -173,6 +195,10 @@ class MainActivity : BaseActivity<MainDesign>() {
         setupShortcuts()
 
         launch(Dispatchers.IO) { LogShare.clean(this@MainActivity) }
+    }
+
+    companion object {
+        private var backupWarned = 0L
     }
 
     private fun setupShortcuts() {

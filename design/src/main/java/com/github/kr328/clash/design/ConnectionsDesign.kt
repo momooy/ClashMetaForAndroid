@@ -19,6 +19,7 @@ import kotlin.coroutines.resume
 class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(context) {
     sealed class Request {
         data class Open(val item: ConnectionItem) : Request()
+        data class ShowClosed(val closed: Boolean) : Request()
         object Search : Request()
         object Pause : Request()
         object RestartVpn : Request()
@@ -40,7 +41,18 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
             binding.activityBarLayout.findViewById<TextView>(R.id.activity_bar_title_view).text = title
         }
 
+        val atTop = withContext(Dispatchers.Main) { !binding.mainList.recyclerList.canScrollVertically(-1) }
+
         adapter.patchDataSet(adapter::items, items, false) { it.connection.id }
+
+        // New ones come in at the top, and would be out of sight above it.
+        if (atTop) scrollToTop()
+    }
+
+    suspend fun scrollToTop() {
+        withContext(Dispatchers.Main) {
+            binding.mainList.recyclerList.scrollToPosition(0)
+        }
     }
 
     suspend fun patchNotices(list: List<NoticeAdapter.Notice>) {
@@ -66,7 +78,12 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
     }
 
     /** Shows [details] of a connection and asks what to do; null for nothing. */
-    suspend fun requestAction(title: String, details: String, hasApp: Boolean): Action? = withContext(Dispatchers.Main) {
+    suspend fun requestAction(
+        title: String,
+        details: String,
+        hasApp: Boolean,
+        open: Boolean,
+    ): Action? = withContext(Dispatchers.Main) {
         suspendCancellableCoroutine { ctx ->
             fun done(action: Action?) {
                 if (!ctx.isCompleted) ctx.resume(action)
@@ -76,9 +93,11 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
                 .setTitle(title)
                 .setMessage(details)
                 .setPositiveButton(R.string.connections_set_site) { _, _ -> done(Action.Site) }
-                .setNeutralButton(R.string.connections_close) { _, _ -> done(Action.Close) }
                 .setOnDismissListener { done(null) }
 
+            if (open) {
+                builder.setNeutralButton(R.string.connections_close) { _, _ -> done(Action.Close) }
+            }
             if (hasApp) {
                 builder.setNegativeButton(R.string.connections_set_app) { _, _ -> done(Action.App) }
             }
@@ -103,6 +122,7 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
             it.itemAnimator = null
         }
 
+        binding.tabLayoutView.onSelected { requests.trySend(Request.ShowClosed(it == 1)) }
         binding.pauseView.setOnClickListener { requests.trySend(Request.Pause) }
         binding.searchView.setOnClickListener { requests.trySend(Request.Search) }
     }

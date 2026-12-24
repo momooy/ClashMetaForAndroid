@@ -44,6 +44,8 @@ object Bridge {
     )
 
     external fun nativeQueryConnections(): String
+    external fun nativeQueryClosedConnections(): String
+    external fun nativeTakeUsage(): String
     external fun nativeCloseConnection(id: String)
     external fun nativeQueryRouting(path: String): String
     external fun nativeQuerySecrets(path: String): String

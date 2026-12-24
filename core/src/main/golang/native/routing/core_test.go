@@ -122,6 +122,7 @@ func (e *exit) serve(c net.Conn) {
 		e.note("tcp " + addr)
 		_, _ = c.Write([]byte{5, 0, 0, 1, 0, 0, 0, 0, 0, 0})
 		_, _ = c.Write([]byte(e.name))
+		time.Sleep(3 * time.Millisecond) // no real node is nearer than that
 		return
 	}
 

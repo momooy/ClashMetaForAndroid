@@ -90,6 +90,16 @@ func queryConnections() *C.char {
 	return marshalJson(tunnel.QueryConnections())
 }
 
+//export queryClosedConnections
+func queryClosedConnections() *C.char {
+	return marshalJson(tunnel.QueryClosedConnections())
+}
+
+//export takeUsage
+func takeUsage() *C.char {
+	return marshalJson(tunnel.TakeUsage())
+}
+
 //export closeConnection
 func closeConnection(id C.c_string) {
 	tunnel.CloseConnection(C.GoString(id))

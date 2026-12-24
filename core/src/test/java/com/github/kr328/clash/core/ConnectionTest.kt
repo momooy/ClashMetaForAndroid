@@ -54,4 +54,28 @@ class ConnectionTest {
         assertEquals(Triple(SiteRoute.Type.Cidr, "2001:db8::1/128", false), offered("", "2001:db8::1"))
         assertNull(offered("", ""))
     }
+
+    @Test
+    fun saysHowItEnded() {
+        fun ended(exit: String = "VMISS", error: String = "", download: Long = 0) =
+            Connection("1", exit = exit, error = error, download = download, end = 1)
+
+        assertEquals(Connection.Outcome.Closed, ended(download = 1).outcome)
+        assertEquals(Connection.Outcome.NoAnswer, ended().outcome)
+        assertEquals(Connection.Outcome.Rejected, ended(exit = "REJECT").outcome)
+
+        mapOf(
+            "192.0.2.1:443 connect error: dial tcp 192.0.2.1:443: i/o timeout" to Connection.Cause.Timeout,
+            "context deadline exceeded" to Connection.Cause.Timeout,
+            "127.0.0.1:1 connect error: dial tcp 127.0.0.1:1: connect: connection refused" to Connection.Cause.Refused,
+            "dns resolve failed: couldn't find ip: www.example.com" to Connection.Cause.Name,
+            "dns resolve failed: context deadline exceeded" to Connection.Cause.Name,
+            "dial tcp 192.0.2.1:443: connect: network is unreachable" to Connection.Cause.NoNetwork,
+            "read tcp 10.0.0.2:3->192.0.2.1:443: read: connection reset by peer" to Connection.Cause.CutOff,
+            "something new" to Connection.Cause.Unknown,
+        ).forEach { (error, cause) ->
+            assertEquals(error, Connection.Outcome.Failed, ended(error = error).outcome)
+            assertEquals(error, cause, ended(error = error).cause)
+        }
+    }
 }

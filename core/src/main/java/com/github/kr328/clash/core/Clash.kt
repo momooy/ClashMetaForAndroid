@@ -182,6 +182,16 @@ object Clash {
         return Bridge.nativeQueryConnections()
     }
 
+    /** Those that ended or did not come about, as JSON. */
+    fun queryClosedConnections(): String {
+        return Bridge.nativeQueryClosedConnections()
+    }
+
+    /** What went through since the last call; the core does not keep it. */
+    fun takeUsage(): List<Usage> {
+        return RoutingJson.decodeFromString(ListSerializer(Usage.serializer()), Bridge.nativeTakeUsage())
+    }
+
     fun closeConnection(id: String) {
         Bridge.nativeCloseConnection(id)
     }

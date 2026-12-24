@@ -13,4 +13,6 @@ data class ConnectionItem(
     val exit: String,
     val rule: String,
     val traffic: String,
+    /** It did not work, or nothing came back. */
+    val trouble: Boolean = false,
 )

@@ -3,18 +3,24 @@ package com.github.kr328.clash.service.backup
 import android.content.Context
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
+import com.github.kr328.clash.core.model.RoutingJson
+import com.github.kr328.clash.core.model.RoutingSettings
 import com.github.kr328.clash.service.ProfileProcessor
 import com.github.kr328.clash.service.ProfileReceiver
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.PendingDao
 import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
+import com.github.kr328.clash.service.model.Profile
 import com.github.kr328.clash.service.store.RoutingStore
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.pendingDir
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import java.io.File
+import java.io.OutputStream
+import java.nio.ByteBuffer
+import java.security.MessageDigest
 import java.util.*
 
 /**
@@ -27,33 +33,73 @@ import java.util.*
 class BackupManager(private val context: Context) {
     private val store = ServiceStore(context)
 
-    suspend fun export(target: File, password: String, ui: String) = withWorkspace { root ->
+    suspend fun export(target: File, password: String, ui: String) =
+        export(target, ui) { root, output -> BackupFile.pack(root, output, password) }
+
+    suspend fun export(target: File, key: BackupFile.Key?, ui: String) =
+        export(target, ui) { root, output -> BackupFile.pack(root, output, key) }
+
+    private suspend fun export(target: File, ui: String, pack: (File, OutputStream) -> Unit) = withWorkspace { root ->
         ProfileProcessor.exclusively {
-            val profiles = ImportedDao().queryAllUUIDs().mapNotNull { uuid ->
-                val imported = ImportedDao().queryByUUID(uuid) ?: return@mapNotNull null
-                val files = context.importedDir.resolve(uuid.toString())
+            val data = describe(ui)
 
-                if (!files.resolve(CONFIG).isFile) return@mapNotNull null
-
-                files.copyRecursively(root.resolve(PROFILES).resolve(uuid.toString()))
-                RoutingStore(context).export(uuid, root.resolve(ROUTING).resolve("$uuid.json"))
-
-                BackupProfile.of(imported, SelectionDao().querySelections(uuid).associate { it.proxy to it.selected })
+            data.profiles.forEach {
+                context.importedDir.resolve(it.uuid).copyRecursively(root.resolve(PROFILES).resolve(it.uuid))
+                RoutingStore(context).export(UUID.fromString(it.uuid), root.resolve(ROUTING).resolve("${it.uuid}.json"))
             }
-
-            val data = BackupData(
-                createdAt = System.currentTimeMillis(),
-                profiles = profiles,
-                activeProfile = store.activeProfile?.toString().orEmpty(),
-                settings = BackupSettings.of(store),
-                override = Clash.queryOverride(Clash.OverrideSlot.Persist),
-                ui = ui,
-            )
 
             root.resolve(DATA).writeText(BackupJson.encodeToString(BackupData.serializer(), data))
         }
 
-        target.outputStream().buffered().use { BackupFile.pack(root, it, password) }
+        target.outputStream().buffered().use { pack(root, it) }
+    }
+
+    /** All that is not in files. */
+    private suspend fun describe(ui: String) = BackupData(
+        createdAt = System.currentTimeMillis(),
+        profiles = ImportedDao().queryAllUUIDs().mapNotNull { uuid ->
+            val imported = ImportedDao().queryByUUID(uuid) ?: return@mapNotNull null
+
+            if (!context.importedDir.resolve(uuid.toString()).resolve(CONFIG).isFile) return@mapNotNull null
+
+            BackupProfile.of(imported, SelectionDao().querySelections(uuid).associate { it.proxy to it.selected })
+        },
+        activeProfile = store.activeProfile?.toString().orEmpty(),
+        settings = BackupSettings.of(store),
+        override = Clash.queryOverride(Clash.OverrideSlot.Persist),
+        ui = ui,
+    )
+
+    /**
+     * Changes when the user has changed something, and not when a subscription
+     * was merely fetched again.
+     */
+    suspend fun fingerprint(ui: String): String {
+        val digest = MessageDigest.getInstance("SHA-256")
+
+        fun add(part: String) {
+            val bytes = part.toByteArray()
+
+            digest.update(ByteBuffer.allocate(4).putInt(bytes.size))
+            digest.update(bytes)
+        }
+
+        val data = describe(ui).asSetUp()
+
+        add(BackupJson.encodeToString(BackupData.serializer(), data))
+
+        data.profiles.forEach { profile ->
+            val uuid = UUID.fromString(profile.uuid)
+
+            add(RoutingJson.encodeToString(RoutingSettings.serializer(), RoutingStore(context).load(uuid).settings))
+
+            // Its content is the user's own work, not something that is downloaded.
+            if (profile.type == Profile.Type.File) {
+                add(context.importedDir.resolve(profile.uuid).resolve(CONFIG).readText())
+            }
+        }
+
+        return digest.digest().joinToString("") { "%02x".format(it) }
     }
 
     /** Says what is in a backup and changes nothing. */

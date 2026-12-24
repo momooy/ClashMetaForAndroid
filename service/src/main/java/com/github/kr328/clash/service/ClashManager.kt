@@ -11,6 +11,7 @@ import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
 import com.github.kr328.clash.service.store.RoutingStore
 import com.github.kr328.clash.service.store.ServiceStore
+import com.github.kr328.clash.service.usage.UsageBook
 import com.github.kr328.clash.service.util.importedDir
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import kotlinx.coroutines.*
@@ -52,17 +53,16 @@ class ClashManager(private val context: Context) : IClashManager,
         return Clash.queryOverride(slot)
     }
 
-    private var connections: String = ""
+    private val connections = Parts { Clash.queryConnections() }
+    private val closedConnections = Parts { Clash.queryClosedConnections() }
 
-    override fun queryConnections(part: Int): String = synchronized(connectionsLock) {
-        if (part == 0) connections = Clash.queryConnections()
+    override fun queryConnections(part: Int): String = connections.get(part)
 
-        connections.drop(part * CONNECTIONS_PART).take(CONNECTIONS_PART).also {
-            if (it.isEmpty()) connections = ""
-        }
+    override fun queryClosedConnections(part: Int): String = closedConnections.get(part)
+
+    override fun saveUsage() {
+        UsageBook.shared.flush()
     }
-
-    private val connectionsLock = Any()
 
     override fun closeConnection(id: String) {
         Clash.closeConnection(id)
@@ -195,6 +195,20 @@ class ClashManager(private val context: Context) : IClashManager,
                         }
                     }
                 }
+            }
+        }
+    }
+
+    /** Hands a long text over in pieces that fit into one call each. */
+    private class Parts(private val look: () -> String) {
+        private var text = ""
+
+        @Synchronized
+        fun get(part: Int): String {
+            if (part == 0) text = look()
+
+            return text.drop(part * CONNECTIONS_PART).take(CONNECTIONS_PART).also {
+                if (it.isEmpty()) text = ""
             }
         }
     }

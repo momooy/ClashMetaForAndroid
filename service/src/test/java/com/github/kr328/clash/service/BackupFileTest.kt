@@ -97,6 +97,43 @@ class BackupFileTest {
         )
     }
 
+    /** As automatic backups are: the password was there once, and only its key later. */
+    @Test
+    fun comesBackWithThePasswordOfAKeptKey() {
+        val made = BackupFile.Key.of("correct horse 密码")
+        val kept = BackupFile.Key(made.secret.copyOf(), made.salt.copyOf(), made.rounds)
+        val again = folder.newFile()
+
+        file.outputStream().use { BackupFile.pack(source, it, kept) }
+        again.outputStream().use { BackupFile.pack(source, it, kept) }
+
+        assertTrue(BackupFile.isEncrypted(file))
+        assertFalse(String(file.readBytes(), Charsets.ISO_8859_1).contains("a.json"))
+        assertSame(unpack("correct horse 密码"))
+        assertSame(unpack("correct horse 密码", again))
+        assertThrows(BackupFile.WrongPasswordException::class.java) { unpack("other") }
+
+        // The same content under the same password, and no two pieces alike.
+        val header = 8 + 4 + 16 + 16
+        assertFalse(
+            file.readBytes().copyOfRange(header, header + 64).contentEquals(
+                again.readBytes().copyOfRange(header, header + 64)
+            )
+        )
+
+        val changed = folder.newFile()
+        changed.writeBytes(file.readBytes().also { it[header - 1] = (it[header - 1] + 1).toByte() })
+        assertThrows(BackupFile.WrongPasswordException::class.java) { unpack("correct horse 密码", changed) }
+    }
+
+    @Test
+    fun comesBackWithoutAKey() {
+        file.outputStream().use { BackupFile.pack(source, it, null as BackupFile.Key?) }
+
+        assertFalse(BackupFile.isEncrypted(file))
+        assertSame(unpack(""))
+    }
+
     @Test
     fun refusesOtherFiles() {
         file.writeText("proxies: []")

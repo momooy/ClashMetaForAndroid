@@ -27,4 +27,16 @@ interface IProfileManager {
     /** Both return a [com.github.kr328.clash.service.backup.BackupResult] as JSON. */
     suspend fun inspectBackup(path: String, password: String): String
     suspend fun importBackup(path: String, password: String): String
+
+    /** All three return an [com.github.kr328.clash.service.backup.AutoBackupStatus] as JSON. */
+    suspend fun queryAutoBackup(): String
+
+    /**
+     * Has backups saved to [folder], a tree the app may write to; empty turns
+     * them off. Null leaves the [password] as it is, empty is for none.
+     */
+    suspend fun setAutoBackup(folder: String, password: String?): String
+
+    /** Saves one now, whether or not something has changed. */
+    suspend fun runAutoBackup(ui: String): String
 }

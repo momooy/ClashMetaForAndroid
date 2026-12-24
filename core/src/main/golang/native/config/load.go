@@ -13,6 +13,7 @@ import (
 	"cfa/native/tunnel"
 
 	"github.com/metacubex/mihomo/common/yaml"
+	mode "github.com/metacubex/mihomo/component/process"
 	"github.com/metacubex/mihomo/config"
 	"github.com/metacubex/mihomo/hub"
 	"github.com/metacubex/mihomo/log"
@@ -151,6 +152,12 @@ func Load(path string) error {
 	}
 	if report := routing.Apply(rawCfg, rules); report.Apps+report.Sites+len(report.Invalid) > 0 {
 		log.Infoln("[ROUTING] %s", report.String())
+	}
+
+	// The usage is counted by app. Without this only connections that got as far
+	// as an app's rule would have one, and those that fail would not.
+	if rawCfg.FindProcessMode == mode.FindProcessStrict {
+		rawCfg.FindProcessMode = mode.FindProcessAlways
 	}
 
 	logDns(rawCfg)

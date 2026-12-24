@@ -13,6 +13,7 @@ import java.util.zip.ZipEntry
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import javax.crypto.Cipher
+import javax.crypto.Mac
 import javax.crypto.SecretKeyFactory
 import javax.crypto.spec.GCMParameterSpec
 import javax.crypto.spec.PBEKeySpec
@@ -26,12 +27,29 @@ import javax.crypto.spec.SecretKeySpec
  * AES-256-GCM. The nonce counts the pieces and marks the last one, so pieces
  * cannot be moved, left out or cut off unseen. The salt makes the key new for
  * every file, so no nonce is used twice with one key.
+ *
+ * A backup made without anybody there to type the password has another magic, and
+ * a second salt (16 bytes) after the first: the phone keeps a [Key], which is what
+ * PBKDF2 made of the password and the first salt, and each file is sealed with
+ * the HMAC-SHA256 of the second salt under it.
  */
 object BackupFile {
     class WrongPasswordException : IOException("Wrong password or damaged backup")
     class NotBackupException(cause: Throwable? = null) : IOException("Not a backup of this app", cause)
 
+    /** Opens every backup made with it, but does not tell the password. */
+    class Key(val secret: ByteArray, val salt: ByteArray, val rounds: Int) {
+        companion object {
+            fun of(password: String): Key {
+                val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
+
+                return Key(derive(password, salt, ROUNDS), salt, ROUNDS)
+            }
+        }
+    }
+
     private val MAGIC = "CMFABAK1".toByteArray()
+    private val MAGIC_KEPT_KEY = "CMFABAK2".toByteArray()
     private const val SALT = 16
     private const val TAG = 16
     private const val PIECE = 64 * 1024
@@ -45,14 +63,22 @@ object BackupFile {
     fun isEncrypted(file: File): Boolean {
         val head = ByteArray(MAGIC.size)
 
-        return file.inputStream().use { it.readFully(head) == head.size } && head.contentEquals(MAGIC)
+        return file.inputStream().use { it.readFully(head) == head.size } &&
+                (head.contentEquals(MAGIC) || head.contentEquals(MAGIC_KEPT_KEY))
     }
 
     /** Packs [root]; an empty [password] leaves the zip readable to anyone. */
     fun pack(root: File, output: OutputStream, password: String) {
-        val stream = if (password.isEmpty()) output else SealingStream(output, password)
+        pack(root, if (password.isEmpty()) output else seal(output, password))
+    }
 
-        ZipOutputStream(stream).use { zip ->
+    /** The same with a [key] made earlier; null leaves the zip readable to anyone. */
+    fun pack(root: File, output: OutputStream, key: Key?) {
+        pack(root, if (key == null) output else seal(output, key))
+    }
+
+    private fun pack(root: File, output: OutputStream) {
+        ZipOutputStream(output).use { zip ->
             root.walkTopDown().filter { it.isFile }.sorted().forEach { file ->
                 zip.putNextEntry(ZipEntry(file.relativeTo(root).invariantSeparatorsPath))
                 file.inputStream().use { it.copyTo(zip) }
@@ -134,15 +160,22 @@ object BackupFile {
         return offset
     }
 
-    private fun keyOf(password: String, salt: ByteArray, rounds: Int): SecretKeySpec {
+    private fun derive(password: String, salt: ByteArray, rounds: Int): ByteArray {
         val spec = PBEKeySpec(password.toCharArray(), salt, rounds, 256)
 
         try {
-            return SecretKeySpec(SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded, "AES")
+            return SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).encoded
         } finally {
             spec.clearPassword()
         }
     }
+
+    private fun keyOfFile(secret: ByteArray, salt: ByteArray): ByteArray = Mac.getInstance("HmacSHA256").run {
+        init(SecretKeySpec(secret, algorithm))
+        doFinal(salt)
+    }
+
+    private fun bytesOf(value: Int): ByteArray = ByteBuffer.allocate(4).putInt(value).array()
 
     private fun cipher(mode: Int, key: SecretKeySpec, index: Int, last: Boolean): Cipher {
         val nonce = ByteBuffer.allocate(12).putInt(4, index).put(8, if (last) 1 else 0).array()
@@ -152,21 +185,31 @@ object BackupFile {
         }
     }
 
-    private class SealingStream(private val output: OutputStream, password: String) : OutputStream() {
+    private fun seal(output: OutputStream, password: String): OutputStream = Key.of(password).let {
+        SealingStream(output, it.secret, MAGIC + bytesOf(it.rounds) + it.salt)
+    }
+
+    private fun seal(output: OutputStream, key: Key): OutputStream {
+        val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
+
+        return SealingStream(
+            output, keyOfFile(key.secret, salt), MAGIC_KEPT_KEY + bytesOf(key.rounds) + key.salt + salt
+        )
+    }
+
+    private class SealingStream(
+        private val output: OutputStream,
+        secret: ByteArray,
+        header: ByteArray,
+    ) : OutputStream() {
         private val piece = ByteArray(PIECE)
         private var filled = 0
         private var index = 0
         private var closed = false
-        private val key: SecretKeySpec
+        private val key = SecretKeySpec(secret, "AES")
 
         init {
-            val salt = ByteArray(SALT).also(SecureRandom()::nextBytes)
-
-            output.write(MAGIC)
-            output.write(ByteBuffer.allocate(4).putInt(ROUNDS).array())
-            output.write(salt)
-
-            key = keyOf(password, salt, ROUNDS)
+            output.write(header)
         }
 
         override fun write(b: Int) = write(byteArrayOf(b.toByte()), 0, 1)
@@ -213,18 +256,21 @@ object BackupFile {
         private val key: SecretKeySpec
 
         init {
-            this.input.skipFully(MAGIC.size)
-
+            val magic = ByteArray(MAGIC.size).also(this.input::readFully)
             val rounds = this.input.readInt()
             val salt = ByteArray(SALT).also(this.input::readFully)
 
             if (rounds !in 1..MAX_ROUNDS) throw NotBackupException()
 
-            key = keyOf(password, salt, rounds)
+            var secret = derive(password, salt, rounds)
+
+            if (magic.contentEquals(MAGIC_KEPT_KEY)) {
+                secret = keyOfFile(secret, ByteArray(SALT).also(this.input::readFully))
+            }
+
+            key = SecretKeySpec(secret, "AES")
             ahead = this.input.read()
         }
-
-        private fun DataInputStream.skipFully(count: Int) = readFully(ByteArray(count))
 
         /** Opens the next piece; the byte after it tells whether it is the last. */
         private fun next(): Boolean {
