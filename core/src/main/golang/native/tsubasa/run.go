@@ -3,7 +3,9 @@ package tsubasa
 import (
 	"context"
 	stdlog "log"
+	"maps"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -99,7 +101,9 @@ func Restart() {
 	running.Lock()
 	defer running.Unlock()
 
-	for _, n := range running.nodes {
+	// Not over the map itself: one put back while it is gone through can come
+	// up again.
+	for _, n := range slices.Collect(maps.Values(running.nodes)) {
 		end(n)
 		start(n.spec)
 	}
