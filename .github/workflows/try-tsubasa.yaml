@@ -2,7 +2,8 @@ name: Try (Tsubasa)
 
 # Uses the app on an emulator: routing by app and by site, access control, an
 # update, a node that goes, the delay test and sharing a log (.github/e2e).
-# It runs after each build, and on the last build when only the test changes.
+# "upgrade" puts it over the APK of an earlier run (UPGRADE_FROM), as on the
+# owner's phone. It runs after each build, and on the last build when only the test changes.
 
 on:
   workflow_call:
@@ -22,6 +23,11 @@ permissions:
   contents: read
   actions: read
 
+env:
+  # The build on the owner's phone. GitHub keeps an APK for 30 days: name a later
+  # run then.
+  UPGRADE_FROM: "51509551269"
+
 jobs:
   Try:
     runs-on: ubuntu-latest
@@ -29,7 +35,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, keeping, tools]
+        part: [routing, keeping, tools, usage, upgrade]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -54,6 +60,14 @@ jobs:
           name: cmfa-tsubasa-universal
           path: apk
           run-id: ${{ steps.apk.outputs.run }}
+          github-token: ${{ github.token }}
+
+      - uses: actions/download-artifact@v7
+        if: matrix.part == 'upgrade'
+        with:
+          name: cmfa-tsubasa-universal
+          path: old
+          run-id: ${{ env.UPGRADE_FROM }}
           github-token: ${{ github.token }}
 
       - name: Emulator
@@ -86,4 +100,4 @@ jobs:
         shell: bash
         run: |
           export PATH=$ANDROID_HOME/platform-tools:$PATH
-          python3 -u .github/e2e/run.py apk/*-universal-*.apk com.github.momooy.clash.tsubasa.alpha ${{ matrix.part }}
+          python3 -u .github/e2e/run.py apk/*-universal-*.apk com.github.momooy.clash.tsubasa.alpha ${{ matrix.part }} $(ls old/*-universal-*.apk 2>/dev/null)

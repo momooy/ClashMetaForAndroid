@@ -1,4 +1,4 @@
-# 应用分流、网站分流和日志分享
+# 应用分流、网站分流、连接、流量统计、备份和日志分享
 
 需求见 [android-routing-handoff.md](android-routing-handoff.md)，这里写实现方式和维护方法。
 
@@ -64,6 +64,32 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 - 内核只在有规则需要时才查应用名。其余连接由 `tunnel/connections.go` 在打开页面时补查，每条只查一次。
 - 连接可能很多，一次跨进程调用装不下，所以 `IClashManager.queryConnections` 分段返回 JSON。
 
+「已断开」列出最近 500 条结束的连接，只在内存里，后台进程退出就没有了。分四种：
+
+| 显示 | 含义 |
+| --- | --- |
+| 断开 · 流量 | 连上过，也收到过数据 |
+| 断开 · 没有收到任何数据 | 连上了节点，但网站那头没有回应。节点到网站之间的问题多半是这种 |
+| 连接失败：原因 | 没连上节点（直连时是没连上网站）。点开能看到内核的原始错误 |
+| 被规则拒绝 | 命中了 `REJECT` |
+
+同一个应用反复连同一个地址失败或被拒绝，合成一条并记次数，免得把别的挤掉。
+
+内核自己不保留断开的连接，也不提供回调。`tunnel/recorder.go` 订阅内核日志：有新连接就立刻去连接表里取它的计数器，断开后计数器仍然能读；连接失败和被拒绝的只有日志里有，所以是从日志行解析的。`routing/recorder_test.go` 在真实内核上测这些，升级 mihomo 后日志格式变了会在那里失败。
+
+为了让每条连接都有应用名，载入配置时把进程查找从 `strict` 改成 `always`（只影响何时查，不影响规则匹配）。订阅明确关闭了进程查找、又没有应用规则时不改。
+
+## 流量统计
+
+主页的「流量统计」，按天或按月看每个节点、每个应用用了多少。点节点看是哪些应用用的，点应用看走了哪些节点。
+
+- 数据来自同一个 recorder。后台进程每 15 秒取走一次增量，记在取走那一刻的日期上，每分钟写一次文件；熄屏、关机、停止 VPN 和打开页面时立即写。进程被强行结束最多丢一分钟。
+- 每天一个文件：`<应用数据>/files/usage/2026-12-24.json`，整份替换写入。最多留 396 天；一天里「节点 × 应用」超过 3000 组的部分并入「其他」。
+- 按手机当时的时区算日期。
+- 统计的是手机和节点之间的应用数据，不含协议开销。绕过 VPN 的应用不经过 Clash，没有统计。延迟测试不计入。
+- 用了 `dialer-proxy` 的节点，中转那一段会另记在中转节点上，属于「Clash 自己的连接」。
+- 统计不进备份。
+
 ## 备份和恢复
 
 「设置 → 备份和恢复」。内容：订阅（`imported` 目录和数据库里的链接、已选节点）、分流设置、访问控制、网络设置、覆写、界面设置。
@@ -72,7 +98,18 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 - 设了密码：PBKDF2-HMAC-SHA256（31 万轮）得到密钥，64 KB 一段用 AES-256-GCM 加密，段的顺序和结尾都受保护。格式见 `service/backup/BackupFile.kt`。需要 Android 8 以上。
 - 没设密码：就是一个 zip，任何人都能读，所以界面会再确认一次。
 - 恢复时先整份读完并检查，再写入。相同的订阅被替换，手机上其他订阅保留。
+- 自动备份的设置（文件夹、密码）不在备份里：换了手机，文件夹权限也不在了。
 - 改了 `BackupData` 的含义就把 `VERSION` 加一；只加字段并给默认值则不用。
+
+### 自动备份
+
+`service/backup/AutoBackup.kt`。离开应用时，界面进程给后台进程发一条广播；后台算出设置的指纹，和上次存的不同才存一份 `clash-auto-<时间>.backup`。
+
+- 指纹包括：订阅链接和名称、已选节点、分流、访问控制、网络设置、覆写、界面设置，以及自己导入的配置文件的内容。订阅自动更新不算改动。
+- 每份写完读回来比对。只留自己建的最新 10 份，不碰文件夹里的其他文件。
+- 失败时不打扰，下次打开主页提示一次，备份页面写明原因。
+- **密码不留在手机上。** 只存 PBKDF2 算出的密钥和它的盐；每份文件另有自己的盐，用 HMAC-SHA256 从这把密钥得到该文件的密钥，文件头是 `CMFABAK2`。恢复时照常输入密码。拿到这把密钥的人能打开自动备份，但看不出密码；它和订阅一样放在应用私有目录里。
+- 设置在 `<应用数据>/no_backup/auto-backup.json`，不进系统的云备份。
 
 ## 签名密钥
 
@@ -111,12 +148,12 @@ go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel
 ./gradlew core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
 ```
 
-每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。
+每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 先装手机上那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM`），再覆盖安装新的；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
 
 ## 以后维护
 
 - **合并上游 CMFA：** 冲突多半在 `config/load.go`、`tunnel/proxies.go`、`tunnel/connectivity.go`、`ClashManager.kt`、`LogcatActivity.kt`、`LogcatService.kt` 和 `strings.xml`。其余都是新文件。
-- **升级 mihomo：** 先跑 `cfa/native/routing` 的测试。它依赖的内核行为是：`PROCESS-NAME` 用 `DefaultPackageNameResolver`、不支持 UDP 的节点会被跳过、规则文本的解析方式。
+- **升级 mihomo：** 先跑 `cfa/native/routing` 的测试。它依赖的内核行为是：`PROCESS-NAME` 用 `DefaultPackageNameResolver`、不支持 UDP 的节点会被跳过、规则文本的解析方式；还有连接日志的写法（`recorder_test.go`）。
 - **改设置文件格式：** `routing/file.go` 和 `Routing.kt` 要一起改，并提高 `VERSION`；`RoutingTest.format` 固定了现在的格式。
 - **不要提交** 真实订阅、服务器地址、UUID、密码。测试里只用文档保留地址。
 - 许可证限制同 [tsubasa.md](tsubasa.md)：APK 只供自己非商业使用，不要公开发布。

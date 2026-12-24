@@ -1,7 +1,10 @@
 """Installs the APK on a running emulator and checks routing, logs and the delay
 test end to end. The app being routed is Android's own shell (com.android.shell):
-its connections are made with `nc`. Usage: run.py <apk> <package> [part]:
-the parts start afresh, so they can run side by side."""
+its connections are made with `nc`. Usage: run.py <apk> <package> [part [old apk]]:
+the parts start afresh, so they can run side by side. The part "upgrade" installs
+the old APK first and puts the new one over it."""
+import calendar
+import json
 import re
 import shlex
 import subprocess
@@ -11,11 +14,12 @@ import traceback
 from contextlib import contextmanager
 
 import phone
-from exits import Exit, Subscription
+from exits import LARGE, LARGE_SIZE, SILENT, Exit, Subscription
 from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
+OLD = sys.argv[4] if len(sys.argv) > 4 else ""
 DATA = f"/data/data/{PKG}"
 
 PROFILE = """
@@ -32,6 +36,7 @@ tsubasa:
 proxies:
   - {name: VMISS, type: socks5, server: 10.0.2.2, port: 1081, udp: true, username: e2e-user-name, password: e2e-node-password}
   - {name: Taxi-JP-Reality, type: socks5, server: 10.0.2.2, port: 1082, udp: true}
+  - {name: Down, type: socks5, server: 10.0.2.2, port: 1099, udp: true}
 proxy-groups:
   - {name: PROXY, type: select, proxies: [Taxi-JP-Reality, Taxi-JP-Tsubasa, VMISS]}
   - {name: GOOGLE, type: select, proxies: [VMISS, Taxi-JP-Tsubasa, Taxi-JP-Reality]}
@@ -116,7 +121,52 @@ def expect(name, exit, kinds=("tcp", "udp"), host="www.example.com"):
 
 def open_main():
     shell(f"am start -W -n {PKG}/com.github.kr328.clash.MainActivity")
-    time.sleep(1.5)
+    time.sleep(1)
+    shell("input swipe 500 900 500 1900 150")  # to its top
+    time.sleep(0.8)
+
+
+def go(entry):
+    """Opens a page from the main one, which can be longer than the screen."""
+    open_main()
+    for swipe in ("1700 500", "500 1700", "500 1700"):
+        if find(entry, 3):
+            break
+        shell("input swipe 500 %s 500 %s 300" % tuple(swipe.split()))
+        time.sleep(0.8)
+    tap(entry)
+
+
+def usage(day=None):
+    """What the app has written down, by node: up and down."""
+    sums = {}
+    for name in shell(f"ls {DATA}/files/usage").split():
+        if not name.endswith(".json") or day and name != f"{day}.json":
+            continue
+        for u in json.loads(shell(f"cat {DATA}/files/usage/{name}"))["usage"]:
+            up, down = sums.get((u["node"], u["app"]), (0, 0))
+            sums[u["node"], u["app"]] = up + u["upload"], down + u["download"]
+    return sums
+
+
+def shell_down(node, day=None):
+    return usage(day).get((node, "com.android.shell"), (0, 0))[1]
+
+
+def large(times=1):
+    for _ in range(times):
+        as_app(f"(echo hello; sleep 4) | timeout 20 nc -w 8 www.example.org {LARGE} | wc -c")
+
+
+def today():
+    return shell("date +%Y-%m-%d").strip()
+
+
+def set_clock(text):
+    """In the phone's own time, which is Taipei's here."""
+    seconds = calendar.timegm(time.strptime(text, "%Y-%m-%d %H:%M:%S")) - 8 * 3600
+    shell(f"cmd alarm set-time {seconds * 1000}")
+    time.sleep(1)
 
 
 def set_app(exit_text, confirm=False, leave="home"):
@@ -127,6 +177,8 @@ def set_app(exit_text, confirm=False, leave="home"):
     tap("查找")
     write("com.android.shell")
     press("com.android.shell")
+    if find(exit_text, 3) is None:
+        shell("input swipe 500 1500 500 500 300")
     tap(exit_text)
     if confirm:
         shot("confirm")
@@ -166,7 +218,8 @@ def main():
         adb("root", check=False)
         time.sleep(3)
         adb("wait-for-device")
-        adb("install", "-r", "-g", APK, timeout=240)
+        shell("cmd alarm set-timezone Asia/Taipei")
+        adb("install", "-r", "-g", OLD if PART == "upgrade" else APK, timeout=240)
         shell(f"appops set {PKG} ACTIVATE_VPN allow")
         shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
         shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
@@ -299,8 +352,7 @@ def main():
         with section("connections"):
             set_app("VMISS")
             linger("www.example.org", 81)
-            open_main()
-            tap("连接")
+            go("连接")
             need("www.example.org:81")
             shown = texts()
             shot("connections")
@@ -321,8 +373,7 @@ def main():
             back()
             expect("the site goes where the connections page sent it", "Taxi-JP-Reality", host="www.example.org")
             linger("www.example.org", 82)
-            open_main()
-            tap("连接")
+            go("连接")
             tap("www.example.org:82")
             tap("改网站出口")
             check("the rule there is edited, not doubled", "删除" in texts(), texts())
@@ -331,12 +382,49 @@ def main():
             back()
             expect("without the site's rule the app's exit counts", "VMISS", host="www.example.org")
 
+    if PART in ("", "tools"):
+        with section("closed connections"):
+            set_app("VMISS")
+            as_app("(echo hello; sleep 2) | timeout 9 nc -w 4 www.example.org 83")
+            as_app(f"(echo hello; sleep 2) | timeout 9 nc -w 4 www.example.org {SILENT}")
+            set_app("Down")
+            as_app("(echo hello; sleep 2) | timeout 9 nc -w 4 www.example.org 84")
+            set_app("拒绝")
+            for _ in range(3):
+                as_app("(echo hello; sleep 1) | timeout 5 nc -w 2 www.example.org 85")
+            go("连接")
+            tap("已断开")
+            time.sleep(2)
+            shown = texts()
+            shot("closed")
+
+            def row(port):
+                at = shown.index(f"www.example.org:{port}")
+                return shown[at:at + 4]
+
+            check("a closed one has its exit and traffic", "VMISS" in row(83) and re.search(r"断开 · TCP · ↑ 6 Bytes · ↓ \d", row(83)[3]) is not None, shown)
+            check("one without an answer says so", "没有收到任何数据" in row(SILENT)[3], shown)
+            check("a failed one says why", "Down" in row(84) and "连接失败：对方拒绝连接" in row(84)[3], shown)
+            check("a rejected one is one row", "被规则拒绝（3 次）" in row(85)[3] and shown.count("www.example.org:85") == 1, shown)
+            tap("www.example.org:84")
+            shown = texts()
+            shot("closed-one")
+            check("its details have the core's own words", any("原始错误" in t and "refused" in t for t in shown), shown)
+            check("there is nothing to disconnect", "断开" not in shown, shown)
+            tap("改应用出口")
+            tap("VMISS")
+            time.sleep(2)
+            tap("正在用")
+            time.sleep(1.5)
+            check("the closed ones are not among the open", "www.example.org:84" not in texts(), texts())
+            back()
+            expect("the exit set from a closed connection counts", "VMISS", ("tcp",), "www.example.org")
+
     if PART in ("", "keeping"):
         with section("backup"):
             shell("rm -f /sdcard/Download/clash-*.backup")
             settings = shell(f"cat {DATA}/files/routing/*.json")
-            open_main()
-            tap("设置")
+            go("设置")
             tap("备份和恢复")
             shot("backup")
             tap("备份")
@@ -357,16 +445,11 @@ def main():
             shell(f"appops set {PKG} ACTIVATE_VPN allow")
             shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
             time.sleep(2)
-            open_main()
-            tap("设置")
+            go("设置")
             tap("备份和恢复")
             tap("恢复")
             time.sleep(2)
-            if find(re.compile(r"^clash-.*\.backup$"), 4) is None:
-                shot("picker")
-                tap(re.compile("根目录|Show roots"))
-                tap(re.compile("^(下载|Downloads?|下载内容)$"))
-            tap(re.compile(r"^clash-.*\.backup$"))
+            pick_file(re.compile(r"^clash-\d.*\.backup$"), "^(下载|Downloads?|下载内容)$")
             fill_passwords("wrong", 1)
             tap(OK)
             check("a wrong password is refused", find("密码不对，或文件已损坏。") is not None, texts())
@@ -382,11 +465,220 @@ def main():
             check("the VPN starts with what was restored", wait_vpn(True), texts())
             expect("after restoring", "VMISS", host="www.example.org")
 
+    if PART in ("", "keeping"):
+        with section("automatic backup"):
+            folder = "/sdcard/Documents/Clash"
+            shell(f"rm -rf {folder}; mkdir -p {folder}")
+            files = lambda: shell(f"ls {folder}").split()
+            go("设置")
+            tap("备份和恢复")
+            shot("auto-off")
+            press("自动备份")
+            choose_folder()
+            fill_passwords("e2e-auto-password", 2)
+            tap(OK)
+            check("it says that one was saved", find("备份已保存") is not None, texts())
+            shown = texts()
+            shot("auto-on")
+            check("the page names the folder", "Documents/Clash" in shown, shown)
+            check("there is one", len(files()) == 1 and files()[0].startswith("clash-auto-"), files())
+            raw = adb("exec-out", "cat", f"{folder}/{files()[0]}", check=False)
+            check("it is encrypted", raw.startswith(b"CMFABAK2") and b"e2e-" not in raw, raw[:16])
+            check("the password is not kept on the phone", not shell(f"grep -rl e2e-auto-password {DATA}").strip(), shell(f"grep -rl e2e-auto-password {DATA}"))
+
+            shell("input keyevent 3")
+            time.sleep(6)
+            update_profile()
+            shell("input keyevent 3")
+            time.sleep(6)
+            check("without a change there is no other, nor after an update", len(files()) == 1, files())
+            set_app("直连")
+            time.sleep(8)
+            check("a change is saved when the app is left", len(files()) == 2, files())
+            settings = shell(f"cat {DATA}/files/routing/*.json")
+
+            go("设置")
+            tap("备份和恢复")
+            for _ in range(10):
+                tap("现在存一份")
+                time.sleep(3.5)
+            check("ten are kept", len(files()) == 10, files())
+            newest = files()[-1]
+
+            shell(f"rm -rf {folder}.away; mv {folder} {folder}.away")
+            set_app("拒绝")
+            time.sleep(8)
+            open_main()
+            check("the main page says when it did not work", find("自动备份没有存成", 5) is not None, texts())
+            shot("auto-failed")
+            tap("查看")
+            time.sleep(1.5)
+            shown = texts()
+            check("and the backup page why", any("文件夹打不开了" in t for t in shown), shown)
+            shell(f"mv {folder}.away {folder}")
+
+            tap("恢复")
+            time.sleep(2)
+            pick_file(newest)
+            fill_passwords("e2e-auto-password", 1)
+            tap(OK)
+            need(re.compile("包含这些订阅"))
+            press("恢复")
+            time.sleep(5)
+            check("an automatic one can be restored with the password", shell(f"cat {DATA}/files/routing/*.json") == settings, shell(f"cat {DATA}/files/routing/*.json"))
+            wait_vpn(True)
+
+    if PART in ("", "usage"):
+        with section("usage"):
+            set_app("VMISS")
+            day = today()
+            large(2)
+            tcp("www.example.org")
+            go("流量统计")
+            time.sleep(6)
+            shown = texts()
+            shot("usage")
+            down = shell_down("VMISS", day)
+            check("the large files are counted once each", 2 * LARGE_SIZE <= down < 2 * LARGE_SIZE + 20_000, usage())
+            check("the page has the node and the app", "VMISS" in shown and "Shell" in shown and any("今天" in t for t in shown), shown)
+            check("the page shows how much", any(re.match(r"5\.7\d MiB", t) for t in shown), shown)
+            press("VMISS")
+            shown = texts()
+            shot("usage-node")
+            check("a node says for which app", any(re.search(r"Shell：5\.7\d MiB", t) for t in shown), shown)
+            tap(OK)
+
+            before = usage()
+            shell(f"am force-stop {PKG}")
+            wait_vpn(False)
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+            large()
+            go("流量统计")
+            time.sleep(3)
+            check("it goes on after the app was stopped", 3 * LARGE_SIZE <= shell_down("VMISS", day) < 3 * LARGE_SIZE + 40_000, (before, usage()))
+
+        with section("usage: the phone restarts"):
+            large()
+            # At once, before the next time it writes by itself.
+            shell("svc power reboot")
+            time.sleep(15)
+            adb("wait-for-device", timeout=240)
+            for _ in range(80):
+                if shell("getprop sys.boot_completed").strip() == "1":
+                    break
+                time.sleep(3)
+            time.sleep(10)
+            adb("root", check=False)
+            time.sleep(3)
+            adb("wait-for-device")
+            shell("input keyevent 82")
+            check("nothing is lost", shell_down("VMISS", day) >= 4 * LARGE_SIZE, usage())
+            shell(f"appops set {PKG} ACTIVATE_VPN allow")
+            open_main()
+            if not running():
+                tap("点此启动")
+            check("the VPN starts after the restart", wait_vpn(True), texts())
+
+        with section("usage: over midnight and the end of a month"):
+            shell("settings put global auto_time 0")
+            set_clock("2027-01-31 23:59:10")
+            large()
+            shell("sleep 50")
+            time.sleep(5)
+            large(2)
+            go("流量统计")
+            time.sleep(6)
+            check("the old day has its part", LARGE_SIZE <= shell_down("VMISS", "2027-01-31") < 2 * LARGE_SIZE, usage("2027-01-31"))
+            check("and the new one the rest", 2 * LARGE_SIZE <= shell_down("VMISS", "2027-02-01") < 3 * LARGE_SIZE, usage("2027-02-01"))
+            shown = texts()
+            shot("usage-new-day")
+            check("the page is on the new day", any("2月1日" in t and "今天" in t for t in shown), shown)
+            tap("按月")
+            time.sleep(1.5)
+            shown = texts()
+            check("the new month has only the new day", any("2027年2月" in t for t in shown) and any(re.match(r"5\.7\d MiB", t) for t in shown), shown)
+            tap("往前")
+            time.sleep(1.5)
+            shot("usage-month")
+            shown = texts()
+            check("the month before is there", any("2027年1月" in t for t in shown) and any(re.match(r"2\.8\d MiB", t) for t in shown), shown)
+            shell("input swipe 500 1700 500 500 300")
+            time.sleep(1)
+            tap("1月31日")
+            time.sleep(1.5)
+            shown = texts()
+            check("a day of the month opens", any("2027年1月31日" in t for t in shown), shown)
+
+    if PART == "upgrade":
+        with section("upgrade", needed=True):
+            set_app("VMISS")
+            open_main()
+            tap("网站分流")
+            tap("添加网站")
+            write("example.com")
+            tap("选择出口")
+            tap("Taxi-JP-Reality")
+            tap(OK)
+            time.sleep(1.5)
+            back()
+            # Another app than the one whose connections are looked at.
+            open_main()
+            tap("应用分流")
+            tap("查找")
+            write("com.android.traceur")
+            press("com.android.traceur")
+            tap("绕过 VPN")
+            tap(OK)
+            time.sleep(1.5)
+            shell("input keyevent 3")
+            time.sleep(4)
+            wait_vpn(True)
+            expect("before: the app", "VMISS", ("tcp",), "www.example.org")
+            expect("before: the site", "Taxi-JP-Reality", ("tcp",))
+
+            def kept():
+                return {
+                    "routing": shell(f"cat {DATA}/files/routing/*.json"),
+                    "profile": shell(f"cat {DATA}/files/imported/*/config.yaml"),
+                    "access control": sorted(re.findall(r"com\.android\.traceur|DenySelected", shell(f"cat {DATA}/shared_prefs/service.xml"))),
+                }
+
+            before = kept()
+            check("before: all of it is there", all(before.values()) and len(before["access control"]) == 2, before)
+            # Android takes it only with the signature of the old one.
+            print(adb("install", "-r", APK, timeout=240).decode())
+            wait_vpn(False)
+            for what, value in kept().items():
+                check(f"kept: {what}", value == before[what], value)
+            open_main()
+            shown = texts()
+            shot("upgraded")
+            check("the profile is still the chosen one", any("e2e" in t for t in shown), shown)
+            if not running():
+                tap("点此启动")
+            check("the VPN starts", wait_vpn(True), texts())
+            expect("after: the app", "VMISS", ("tcp",), "www.example.org")
+            expect("after: the site", "Taxi-JP-Reality", ("tcp",))
+            go("流量统计")
+            time.sleep(3)
+            check("the new page is there", any("走节点" in t for t in texts()), texts())
+            back()
+            go("设置")
+            tap("备份和恢复")
+            check("so is the new setting", find("自动备份") is not None, texts())
+            open_main()
+            tap("应用分流")
+            tap("查找")
+            write("com.android.traceur")
+            time.sleep(1.5)
+            check("the app outside the VPN still is", any("绕过 VPN" in t for t in texts()), texts())
+
     if PART in ("", "tools"):
         with section("delay test"):
             set_app("VMISS")
-            open_main()
-            tap("代理")
+            go("代理")
             tap("延迟测试")
             time.sleep(8)
             shot("delay")
@@ -394,8 +686,7 @@ def main():
 
     if PART in ("", "tools"):
         with section("log"):
-            open_main()
-            tap("日志")
+            go("日志")
             tap("Clash 日志捕捉工具")
             time.sleep(2)
             for _ in range(3):
@@ -446,6 +737,46 @@ def fill_passwords(text, count):
         shell("input tap %d %d" % fields()[i].at)
         time.sleep(1)
         write(text)
+
+
+def show_root(name):
+    """Goes to a place in Android's file picker."""
+    tap(re.compile("根目录|Show roots"))
+    tap(re.compile(name))
+    time.sleep(1.5)
+
+
+def storage():
+    """What the picker calls the phone's own storage."""
+    names = [shell("settings get global device_name").strip(), shell("getprop ro.product.model").strip()]
+    return "^(%s)$" % "|".join(re.escape(n) for n in names if n and n != "null")
+
+
+def pick_file(what, root=None):
+    if find(what, 4) is None:
+        shot("picker")
+        if root:
+            show_root(root)
+        else:
+            show_root(storage())
+            tap("Documents")
+            tap("Clash")
+    tap(what)
+
+
+def choose_folder():
+    time.sleep(2)
+    shot("folder-picker")
+    if find("Clash", 2) is None and find("Documents", 2) is None:
+        show_root(storage())
+    if find("Clash", 2) is None:
+        tap("Documents")
+    tap("Clash")
+    time.sleep(1)
+    shot("folder")
+    tap(re.compile("(?i)^(使用此文件夹|use this folder)$"))
+    tap(re.compile("(?i)^(允许|allow)$"))
+    time.sleep(1.5)
 
 
 def update_profile():

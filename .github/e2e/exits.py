@@ -8,6 +8,11 @@ import struct
 import threading
 
 
+# What stands behind these ports: a site that hangs up without a word, and one
+# that sends as much as it says.
+SILENT, LARGE, LARGE_SIZE = 91, 90, 3_000_000
+
+
 def read(c, n):
     data = b""
     while len(data) < n:
@@ -60,6 +65,10 @@ class Handler(socketserver.BaseRequestHandler):
             return self.forward(c, host, port)
         c.sendall(b"\5\0\0\1\0\0\0\0\0\0")
         c.recv(4096)
+        if port == SILENT:
+            return
+        if port == LARGE:
+            c.sendall(bytes(LARGE_SIZE))
         c.sendall(b"HTTP/1.0 200 OK\r\n\r\nEXIT=%s\n" % self.server.name.encode())
 
     def udp(self, c):
