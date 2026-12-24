@@ -121,19 +121,19 @@ def expect(name, exit, kinds=("tcp", "udp"), host="www.example.com"):
 
 def open_main():
     shell(f"am start -W -n {PKG}/com.github.kr328.clash.MainActivity")
-    time.sleep(1)
-    shell("input swipe 500 900 500 1900 150")  # to its top
-    time.sleep(0.8)
+    time.sleep(1.5)
+    if not any(phone.matches(n, re.compile("^(运行中|已停止)$")) for n in phone.screen()):
+        shell("input swipe 500 900 500 1900 300")  # to its top
+        time.sleep(1.5)
 
 
 def go(entry):
     """Opens a page from the main one, which can be longer than the screen."""
     open_main()
-    for swipe in ("1700 500", "500 1700", "500 1700"):
-        if find(entry, 3):
-            break
-        shell("input swipe 500 %s 500 %s 300" % tuple(swipe.split()))
-        time.sleep(0.8)
+    found = find(entry, 3)
+    if found is None or found.at[1] > 2050:  # or half of it is under the buttons of the phone
+        shell("input swipe 500 1700 500 700 300")
+        time.sleep(1.5)
     tap(entry)
 
 
@@ -160,6 +160,16 @@ def large(times=1):
 
 def today():
     return shell("date +%Y-%m-%d").strip()
+
+
+def network_app():
+    """An app that is listed and shares its identity with no other."""
+    for name in re.findall(r"package:(\S+)", shell("pm list packages")):
+        about = shell(f"dumpsys package {name}")
+        if name not in (PKG, "com.android.shell") and "android.permission.INTERNET: granted=true" in about and "sharedUser" not in about:
+            print("the other app is", name)
+            return name
+    raise AssertionError("no such app")
 
 
 def set_clock(text):
@@ -196,7 +206,7 @@ def set_app(exit_text, confirm=False, leave="home"):
 
 
 def running():
-    return "tun" in shell("ip -o link | grep -o 'tun[0-9]*'")
+    return re.search(r"\btun\d", shell("ip -o link")) is not None  # and not tunl0
 
 
 def wait_vpn(on, wait=40):
@@ -516,6 +526,8 @@ def main():
             shown = texts()
             check("and the backup page why", any("文件夹打不开了" in t for t in shown), shown)
             shell(f"mv {folder}.away {folder}")
+            # The picker shows only a few of them at once.
+            shell(f"cd {folder} && ls | grep -v {newest} | xargs rm")
 
             tap("恢复")
             time.sleep(2)
@@ -576,10 +588,12 @@ def main():
             shell("input keyevent 82")
             check("nothing is lost", shell_down("VMISS", day) >= 4 * LARGE_SIZE, usage())
             shell(f"appops set {PKG} ACTIVATE_VPN allow")
+            shell("cmd alarm set-timezone Asia/Taipei")
             open_main()
             if not running():
                 tap("点此启动")
             check("the VPN starts after the restart", wait_vpn(True), texts())
+            expect("after the restart", "VMISS", ("tcp",), "www.example.org")
 
         with section("usage: over midnight and the end of a month"):
             shell("settings put global auto_time 0")
@@ -624,11 +638,12 @@ def main():
             time.sleep(1.5)
             back()
             # Another app than the one whose connections are looked at.
+            other = network_app()
             open_main()
             tap("应用分流")
             tap("查找")
-            write("com.android.traceur")
-            press("com.android.traceur")
+            write(other)
+            press(other)
             tap("绕过 VPN")
             tap(OK)
             time.sleep(1.5)
@@ -642,7 +657,7 @@ def main():
                 return {
                     "routing": shell(f"cat {DATA}/files/routing/*.json"),
                     "profile": shell(f"cat {DATA}/files/imported/*/config.yaml"),
-                    "access control": sorted(re.findall(r"com\.android\.traceur|DenySelected", shell(f"cat {DATA}/shared_prefs/service.xml"))),
+                    "access control": sorted(re.findall(re.escape(other) + "|DenySelected", shell(f"cat {DATA}/shared_prefs/service.xml"))),
                 }
 
             before = kept()
@@ -671,7 +686,7 @@ def main():
             open_main()
             tap("应用分流")
             tap("查找")
-            write("com.android.traceur")
+            write(other)
             time.sleep(1.5)
             check("the app outside the VPN still is", any("绕过 VPN" in t for t in texts()), texts())
 

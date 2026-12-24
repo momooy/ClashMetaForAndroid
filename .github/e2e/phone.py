@@ -30,7 +30,8 @@ class Node:
 
 def screen():
     for _ in range(5):
-        shell("uiautomator dump /sdcard/w.xml")
+        # It writes nothing while the screen keeps changing.
+        shell("rm -f /sdcard/w.xml; uiautomator dump /sdcard/w.xml")
         text = adb("exec-out", "cat", "/sdcard/w.xml", check=False).decode(errors="replace")
         try:
             return [Node(e) for e in ET.fromstring(text).iter("node")]

@@ -41,12 +41,13 @@ class ConnectionsDesign(context: Context) : Design<ConnectionsDesign.Request>(co
             binding.activityBarLayout.findViewById<TextView>(R.id.activity_bar_title_view).text = title
         }
 
-        val atTop = withContext(Dispatchers.Main) { !binding.mainList.recyclerList.canScrollVertically(-1) }
+        // New ones come in at the top, and would be out of sight above it.
+        val follow = items.firstOrNull()?.connection?.id != adapter.items.firstOrNull()?.connection?.id &&
+                withContext(Dispatchers.Main) { !binding.mainList.recyclerList.canScrollVertically(-1) }
 
         adapter.patchDataSet(adapter::items, items, false) { it.connection.id }
 
-        // New ones come in at the top, and would be out of sight above it.
-        if (atTop) scrollToTop()
+        if (follow) scrollToTop()
     }
 
     suspend fun scrollToTop() {
