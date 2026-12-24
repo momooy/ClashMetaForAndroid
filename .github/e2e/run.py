@@ -268,7 +268,7 @@ def wait_vpn(on, wait=40):
     return False
 
 
-def choose(place):
+def choose_node(place):
     """Taps a node of the group PROXY on the proxies page, by its place in the
     subscription: the page draws the names itself, so the screen has no text."""
     go("代理")
@@ -573,10 +573,10 @@ def main():
             expect("the first of the group", JP, ("tcp",))
             check("the other has still no tunnel", wires(15300) > 0 and wires(443) == 0, (wires(15300), wires(443)))
             hits = subscription.hits
-            choose(3)
+            choose_node(3)
             expect("the second, chosen on the proxies page", QUIC)
             check("its exit was asked", any(l.startswith("dial tcp www.example.com:80") for l in exit_b.seen), exit_b.seen)
-            choose(0)
+            choose_node(0)
             expect("and back", JP, ("tcp",))
             check("the VPN is the same and nothing was fetched again",
                   shell("ip -o link show type tun") == tun and subscription.hits == hits, shell("ip -o link show type tun"))
@@ -588,7 +588,7 @@ def main():
             expect("without its setting", JP, ("tcp",))
 
         with section("a tunnel that is not used is closed"):
-            choose(0)
+            choose_node(0)
             expect("the first carries", JP, ("tcp",))
             for _ in range(12):  # a minute after its last connection
                 if wires(443) == 0:
@@ -596,7 +596,7 @@ def main():
                 time.sleep(15)
             check("the second has let go of its tunnel", wires(443) == 0, wires(443))
             check("and goes on listening", listens(7900))
-            choose(3)
+            choose_node(3)
             expect("it comes back when it is used", QUIC, ("tcp",))
 
         with section("one node fails, the other does not"):
@@ -605,11 +605,11 @@ def main():
             set_app("VMISS")
             expect("a plain node beside it", "VMISS", ("tcp",))
             set_app("按订阅规则")
-            choose(0)
+            choose_node(0)
             expect("the other tsubasa node", JP, ("tcp",))
             exit_b.start()
             time.sleep(12)
-            choose(3)
+            choose_node(3)
             expect("it is back, by itself", QUIC, ("tcp",))
 
         with section("a subscription that is wrong"):
@@ -635,7 +635,7 @@ def main():
             update_profile()
             time.sleep(2)
             check("both listen again", listens(7899) and listens(7900), shell("cat /proc/net/tcp"))
-            choose(3)
+            choose_node(3)
             expect("the one put back", QUIC, ("tcp",))
 
         with section("another network"):
