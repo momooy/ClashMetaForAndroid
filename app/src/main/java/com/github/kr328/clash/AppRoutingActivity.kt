@@ -83,13 +83,15 @@ class AppRoutingActivity : BaseActivity<AppRoutingDesign>() {
             is AppRoutingDesign.Request.Choose -> {
                 val message = editor.choose(request.packages, state) ?: return
 
+                val before = shownPackages
+
                 stopSelecting()
                 reload()
 
                 when {
                     message.isNotEmpty() -> showToast(message, ToastDuration.Long)
                     // Its row is gone now, which should not look like a mistake.
-                    !shownPackages.containsAll(request.packages) ->
+                    filter != Filter.All && request.packages.any { it in before && it !in shownPackages } ->
                         showToast(R.string.route_filter_left, ToastDuration.Long)
                 }
             }
