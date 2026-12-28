@@ -6,7 +6,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -146,10 +145,8 @@ func TestLogin(t *testing.T) {
 		t.Fatalf("the login: %s", a)
 	}
 	wait(t, "no link after the login", 15*time.Second, func() bool { return len(Logins()) == 0 })
-	if !loggedIn(inner(tunnel.Proxies()["home"])) {
-		state, _ := os.ReadFile(filepath.Join(home, "tailscale", "tailscaled.state"))
-		t.Fatalf("the login is not seen in %s", state)
-	}
+	// It is written down a moment later.
+	wait(t, "the login on the disk", 5*time.Second, func() bool { return loggedIn(inner(tunnel.Proxies()["home"])) })
 	asked := get("http://" + at + "/test/nodes")
 
 	// It lasts: the profile loaded again, and the node used.
