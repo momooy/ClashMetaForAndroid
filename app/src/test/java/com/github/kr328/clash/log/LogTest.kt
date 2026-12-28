@@ -8,7 +8,7 @@ class LogTest {
     // Made up, like every address and password here.
     private val redactor = LogRedactor(
         listOf(
-            "node.example.net", "203.0.113.45", "203.0.113.45:15300", "tunnel pass.word", "PUBKEYabc123",
+            "node.example.net", "203.0.113.45", "203.0.113.45:15300", "tunnel pass.word", "PUBKEYabc123", "https://control.example.net:8443",
             "https://sub.example.net/s/abcdef?token=1", "abc"
         )
     )
@@ -28,6 +28,7 @@ class LogTest {
             "password: \"hunter2\", port: 1" to "password: \"***\", port: 1",
             "[Tailscale](home) or go to: https://login.example.com/a/0123abcd" to "[Tailscale](home) or go to: https://login.example.com/***",
             "[Tailscale](home) active login: someone@example.com" to "[Tailscale](home) active login: ***",
+            "[Tailscale](home) or go to: https://control.example.net:8443/a/0123abcd" to "[Tailscale](home) or go to: ***/***",
             "bad key tskey-auth-kAbC123-xyz" to "bad key ***",
             "dial udp [2001:db8::1]:443: refused" to "dial udp ***:443: refused",
         ).forEach { (line, expected) -> assertEquals(expected, redactor.redact(line)) }

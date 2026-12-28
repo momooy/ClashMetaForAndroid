@@ -44,6 +44,8 @@ func main() {
 			}
 			s.SetExpireAllNodes(false) // only tells the nodes of it
 			fmt.Fprintln(w, "expired")
+		case r.URL.Path == "/favicon.ico": // a browser's own idea, at which the server would end
+			http.NotFound(w, r)
 		default:
 			s.ServeHTTP(w, r)
 		}
