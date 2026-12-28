@@ -4,8 +4,10 @@ name: Try (Tsubasa)
 # update, a node that goes, the delay test and sharing a log (.github/e2e).
 # "upgrade" puts it over the APK of an earlier run (UPGRADE_FROM), as on the
 # owner's phone. "rest" is about the screen going off and on, "quick" about the
-# notification and the tile, "servers" about Komari, with a made-up one. "nodes" has two tsubasa nodes in one subscription, with exits
-# that speak the protocol (.github/e2e/tsubasa-exit). It runs after each build, and on the last build when only the test changes.
+# notification and the tile, "servers" about Komari, with a made-up one, "tailnet" about
+# a tailscale node that needs a login. "nodes" has two tsubasa nodes in one
+# subscription, with exits that speak the protocol (.github/e2e/tsubasa-exit).
+# It runs after each build, and on the last build when only the test changes.
 
 on:
   workflow_call:
@@ -38,7 +40,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, copying, keeping, tools, usage, upgrade, upgrade-latest, nodes, quick, servers, rest]
+        part: [routing, copying, keeping, tools, usage, upgrade, upgrade-latest, nodes, quick, servers, tailnet, rest]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -74,7 +76,7 @@ jobs:
           github-token: ${{ github.token }}
 
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
-        if: matrix.part == 'nodes' || matrix.part == 'rest'
+        if: contains(fromJSON('["nodes", "rest", "tailnet", "upgrade-latest"]'), matrix.part)
         with:
           go-version: '1.27'
           cache: false
@@ -85,6 +87,11 @@ jobs:
           (cd .github/e2e/tsubasa-exit && go build -o ../../../tsubasa-exit-bin .)
           # One of them is on 443, as the real one.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+
+      # Stands for login.tailscale.com: a node logs in at its links.
+      - name: The tailscale server
+        if: matrix.part == 'tailnet' || matrix.part == 'upgrade-latest'
+        run: cd .github/e2e/tailnet-control && go build -o ../../../tailnet-control-bin .
 
       - name: Emulator
         shell: bash

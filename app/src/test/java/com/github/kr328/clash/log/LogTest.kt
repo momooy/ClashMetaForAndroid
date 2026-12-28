@@ -26,6 +26,9 @@ class LogTest {
             "Get \"https://sub.example.net/s/abcdef?token=1\": EOF" to "Get \"***\": EOF",
             "Get \"https://user:pw@other.example.com/x?token=1\": EOF" to "Get \"https://other.example.com/***\": EOF",
             "password: \"hunter2\", port: 1" to "password: \"***\", port: 1",
+            "[Tailscale](home) or go to: https://login.example.com/a/0123abcd" to "[Tailscale](home) or go to: https://login.example.com/***",
+            "[Tailscale](home) active login: someone@example.com" to "[Tailscale](home) active login: ***",
+            "bad key tskey-auth-kAbC123-xyz" to "bad key ***",
             "dial udp [2001:db8::1]:443: refused" to "dial udp ***:443: refused",
         ).forEach { (line, expected) -> assertEquals(expected, redactor.redact(line)) }
     }

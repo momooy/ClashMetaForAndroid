@@ -168,7 +168,10 @@ jobs:
       - name: Test the core
         working-directory: core/src/foss/golang
         shell: bash
-        run: go test -count=1 -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel cfa/native/tsubasa cfa/native/config 2>&1 | grep -v '^time='
+        run: |
+          (cd "$GITHUB_WORKSPACE/.github/e2e/tailnet-control" && go build -o "$RUNNER_TEMP/tailnet-control" .)
+          export TAILNET_CONTROL=$RUNNER_TEMP/tailnet-control
+          go test -count=1 -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel cfa/native/tsubasa cfa/native/config cfa/native/tailnet 2>&1 | grep -v '^time='
 
       - name: Build
         run: >

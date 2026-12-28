@@ -628,4 +628,13 @@
     <string name="komari_clear_text_yes">Use http</string>
     <string name="komari_clear_text_now">The address is http, so the key goes out unencrypted</string>
     <string name="not_like_that">This does not fit here</string>
+    <string name="connections_cause_login">Tailscale is not logged in. Log in on the main page of this app</string>
+    <string name="tailscale_needs_login">Tailscale needs a login</string>
+    <string name="format_login_card">The node %s works after you log in. Tap for the link</string>
+    <string name="format_login_text">Log in to Tailscale in the browser to let the node “%1$s” into your network. After that this message goes away, until the login runs out at Tailscale.\n\n%2$s</string>
+    <string name="login_open">Open the login page</string>
+    <string name="login_copy">Copy the link</string>
+    <string name="login_copied">Copied. Pass the link to nobody</string>
+    <string name="login_none">No node waits for a login now</string>
+    <string name="login_no_browser">There is no browser to open it with. Copy the link instead</string>
 </resources>

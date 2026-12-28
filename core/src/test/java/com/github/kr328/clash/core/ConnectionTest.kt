@@ -72,6 +72,7 @@ class ConnectionTest {
             "dns resolve failed: context deadline exceeded" to Connection.Cause.Name,
             "dial tcp 192.0.2.1:443: connect: network is unreachable" to Connection.Cause.NoNetwork,
             "read tcp 10.0.0.2:3->192.0.2.1:443: read: connection reset by peer" to Connection.Cause.CutOff,
+            "tailscale needs a login: context deadline exceeded" to Connection.Cause.Login,
             "something new" to Connection.Cause.Unknown,
         ).forEach { (error, cause) ->
             assertEquals(error, Connection.Outcome.Failed, ended(error = error).outcome)

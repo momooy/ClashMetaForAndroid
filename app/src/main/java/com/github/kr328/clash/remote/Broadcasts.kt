@@ -20,6 +20,7 @@ class Broadcasts(private val context: Application) {
         fun onProfileUpdateFailed(uuid: UUID?, reason: String?)
         fun onProfileLoaded()
         fun onNodeSelected()
+        fun onLoginsChanged()
     }
 
     var clashRunning: Boolean = false
@@ -77,6 +78,10 @@ class Broadcasts(private val context: Application) {
                     receivers.forEach {
                         it.onNodeSelected()
                     }
+                Intents.ACTION_LOGINS_CHANGED ->
+                    receivers.forEach {
+                        it.onLoginsChanged()
+                    }
             }
         }
     }
@@ -103,6 +108,7 @@ class Broadcasts(private val context: Application) {
                 addAction(Intents.ACTION_PROFILE_UPDATE_FAILED)
                 addAction(Intents.ACTION_PROFILE_LOADED)
                 addAction(Intents.ACTION_NODE_SELECTED)
+                addAction(Intents.ACTION_LOGINS_CHANGED)
             })
 
             clashRunning = StatusClient(context).currentProfile() != null

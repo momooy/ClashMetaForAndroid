@@ -38,6 +38,7 @@ class ClashService : BaseService() {
         install(SuspendModule(self))
         install(UsageModule(self))
         install(KomariModule(self))
+        install(LoginModule(self))
 
         try {
             while (isActive) {

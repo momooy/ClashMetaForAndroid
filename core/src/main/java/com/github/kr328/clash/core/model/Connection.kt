@@ -47,13 +47,14 @@ data class Connection(
         }
 
     /** What usually lies behind [error]. */
-    enum class Cause { Timeout, Refused, Name, NoNetwork, CutOff, Unknown }
+    enum class Cause { Login, Timeout, Refused, Name, NoNetwork, CutOff, Unknown }
 
     val cause: Cause
         get() {
             fun has(vararg words: String) = words.any { error.contains(it, ignoreCase = true) }
 
             return when {
+                has("tailscale needs a login") -> Cause.Login
                 has("couldn't find ip", "no such host", "dns resolve failed", "resolve ip", "ip not found") -> Cause.Name
                 has("network is unreachable", "no route to host", "network is down") -> Cause.NoNetwork
                 has("connection refused") -> Cause.Refused

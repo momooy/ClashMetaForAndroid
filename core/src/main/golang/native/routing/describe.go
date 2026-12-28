@@ -141,5 +141,5 @@ var secretKeys = map[string]bool{
 	"server": true, "password": true, "passwd": true, "uuid": true, "username": true,
 	"psk": true, "token": true, "auth": true, "auth-str": true, "auth_str": true, "obfs-password": true,
 	"private-key": true, "public-key": true, "pre-shared-key": true, "short-id": true,
-	"private-key-passphrase": true, "url": true, "ip": true, "ipv6": true,
+	"private-key-passphrase": true, "auth-key": true, "control-url": true, "url": true, "ip": true, "ipv6": true,
 }

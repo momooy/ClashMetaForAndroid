@@ -216,6 +216,13 @@
             android:taskAffinity=""
             android:theme="@style/NodeSwitchTheme" />
         <activity
+            android:name=".LoginActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/tailscale_needs_login"
+            android:taskAffinity=""
+            android:theme="@style/NodeSwitchTheme" />
+        <activity
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"

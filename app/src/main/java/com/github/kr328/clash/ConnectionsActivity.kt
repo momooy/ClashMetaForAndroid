@@ -263,6 +263,7 @@ class ConnectionsActivity : BaseActivity<ConnectionsDesign>() {
     }
 
     private fun causeOf(connection: Connection): String = when (connection.cause) {
+        Connection.Cause.Login -> getString(R.string.connections_cause_login)
         Connection.Cause.Timeout -> getString(R.string.connections_cause_timeout)
         Connection.Cause.Refused -> getString(R.string.connections_cause_refused)
         Connection.Cause.Name -> getString(R.string.connections_cause_name)

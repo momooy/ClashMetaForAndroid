@@ -6,6 +6,8 @@ import com.github.kr328.clash.core.util.parseInetSocketAddress
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
 import kotlinx.serialization.json.Json
@@ -270,6 +272,17 @@ object Clash {
             UiConfiguration.serializer(),
             Bridge.nativeQueryConfiguration()
         )
+    }
+
+    /** The nodes that wait for a login. The core is asked once, and goes on telling. */
+    val logins: StateFlow<List<Login>> by lazy {
+        MutableStateFlow(emptyList<Login>()).also { flow ->
+            Bridge.nativeSubscribeLogins(object : LogcatInterface {
+                override fun received(jsonPayload: String) {
+                    flow.value = Login.listFromJson(jsonPayload)
+                }
+            })
+        }
     }
 
     fun subscribeLogcat(): ReceiveChannel<LogMessage> {

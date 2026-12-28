@@ -29,6 +29,7 @@ class LogRedactor(secrets: List<String>) {
         result = resolved.replace(result) { "${it.groupValues[1]}$MASK" }
         // An address being connected to is a node's, or that of a site the line names anyway.
         result = dialed.replace(result) { "${it.groupValues[1]}$MASK:${it.groupValues[3]}" }
+        result = tailnet.replace(result, MASK)
         result = named.replace(result) { "${it.groupValues[1]}$MASK" }
 
         return result
@@ -44,8 +45,10 @@ class LogRedactor(secrets: List<String>) {
         private val link = Regex("([A-Za-z][A-Za-z0-9+.-]*://)(?:[^\\s/@\"']*@)?([^\\s/?#\"',\\]]+)[/?#][^\\s\"',\\]]+")
         private val dialed = Regex("((?:dial|connect|listen) (?:tcp|udp)[46]? |->)$ADDRESS:(\\d{1,5})")
         private val resolved = Regex("(\\*\\*\\*\\S* --> )(?:\\d{1,3}(?:\\.\\d{1,3}){3}|[0-9A-Fa-f:]*:[0-9A-Fa-f:]+)")
+        // What tailscale writes: whose account it is, and keys.
+        private val tailnet = Regex("tskey-[\\w-]+|(?<=login: )[^\\s@]+@[\\w.-]+")
         private val named = Regex(
-            "((?:password|passwd|psk|uuid|token|secret|private-key|public-key|short-id)[\"']?\\s*[:=]\\s*[\"']?)[^\\s\"',}]+",
+            "((?:password|passwd|psk|uuid|token|secret|private-key|public-key|short-id|auth-key)[\"']?\\s*[:=]\\s*[\"']?)[^\\s\"',}]+",
             RegexOption.IGNORE_CASE
         )
     }

@@ -352,11 +352,12 @@ func TestSecrets(t *testing.T) {
 proxies:
   - {name: a, type: vless, server: node.example.com, port: 443, uuid: 00000000-1111-2222-3333-444444444444, servername: www.example.org, reality-opts: {public-key: PUBKEYPUBKEY, short-id: "abcd1234"}}
   - {name: b, type: socks5, server: 127.0.0.1, port: 1}
+  - {name: c, type: tailscale, hostname: phone, auth-key: tskey-auth-example, control-url: "https://login.example.com"}
 proxy-providers:
   p: {type: http, url: "https://sub.example.com/s?token=abc", path: ./p.yaml}
 `)
 	got := Secrets(cfg, "tunnel password", "")
-	for _, want := range []string{"node.example.com", "00000000-1111-2222-3333-444444444444", "PUBKEYPUBKEY", "abcd1234", "https://sub.example.com/s?token=abc", "tunnel password"} {
+	for _, want := range []string{"node.example.com", "00000000-1111-2222-3333-444444444444", "PUBKEYPUBKEY", "abcd1234", "tskey-auth-example", "https://login.example.com", "https://sub.example.com/s?token=abc", "tunnel password"} {
 		if count(got, want) != 1 {
 			t.Errorf("%q is not in the list", want)
 		}

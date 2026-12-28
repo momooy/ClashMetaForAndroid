@@ -537,4 +537,13 @@
     <string name="komari_clear_text_yes">仍用 http</string>
     <string name="komari_clear_text_now">地址是 http，密钥没有加密就发出去了</string>
     <string name="not_like_that">这里不能这样填</string>
+    <string name="connections_cause_login">Tailscale 还没登录，请到 app 主页登录</string>
+    <string name="tailscale_needs_login">Tailscale 需要登录</string>
+    <string name="format_login_card">登录后，节点「%s」才能用。点这里登录</string>
+    <string name="format_login_text">在浏览器里登录 Tailscale，节点「%1$s」就能加入你的网络。登录后这条提示会自动消失。之后不用再登录，除非 Tailscale 的授权到期。\n\n%2$s</string>
+    <string name="login_open">打开登录页</string>
+    <string name="login_copy">复制链接</string>
+    <string name="login_copied">已复制，链接不要发给别人</string>
+    <string name="login_none">现在没有节点需要登录</string>
+    <string name="login_no_browser">没有找到浏览器，请复制链接</string>
 </resources>

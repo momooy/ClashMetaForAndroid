@@ -1,33 +1,22 @@
 package com.github.kr328.clash
 
 import android.content.DialogInterface
-import android.content.res.Configuration
 import android.os.Bundle
 import android.widget.Toast
 import androidx.appcompat.app.AppCompatActivity
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.model.QuickNodes
 import com.github.kr328.clash.design.R
-import com.github.kr328.clash.design.model.DarkMode
-import com.github.kr328.clash.design.store.UiStore
+import com.github.kr328.clash.util.applyOverOtherApps
 import com.github.kr328.clash.util.withClash
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.*
 import kotlin.coroutines.resume
-import com.github.kr328.clash.R as AppR
 
 /** Only a list of the nodes, from the tile and the notification, without the app behind it. */
 class NodeSwitchActivity : AppCompatActivity(), CoroutineScope by MainScope() {
     override fun onCreate(savedInstanceState: Bundle?) {
-        val night = when (UiStore(this).darkMode) {
-            DarkMode.Auto -> resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK ==
-                    Configuration.UI_MODE_NIGHT_YES
-            DarkMode.ForceLight -> false
-            DarkMode.ForceDark -> true
-        }
-
-        theme.applyStyle(if (night) R.style.AppThemeDark else R.style.AppThemeLight, true)
-        theme.applyStyle(AppR.style.OverOtherApps, true)
+        applyOverOtherApps()
 
         super.onCreate(savedInstanceState)
 

@@ -1,4 +1,4 @@
-# 应用分流、网站分流、连接、流量统计、切换节点、熄屏省电、VPS 流量、备份和日志分享
+# 应用分流、网站分流、连接、流量统计、切换节点、熄屏省电、VPS 流量、Tailscale 登录、备份和日志分享
 
 需求见 [android-routing-handoff.md](android-routing-handoff.md)，这里写实现方式和维护方法。
 
@@ -132,6 +132,18 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 - 不跟随跳转，免得密钥发到别的地址。允许 `http://`（`network_security_config.xml`），但会先提醒不加密。
 - 请求从 VPN 里走，按用户自己的规则选出口。
 
+## Tailscale 登录
+
+配置里有 `type: tailscale` 的节点、又没有写 `auth-key` 时，要由用户在浏览器里登录一次。内核只在节点第一次启动时把链接写进日志，所以由 `core/src/main/golang/native/tailnet` 盯着，需要登录时发通知，并在主页显示一张卡片，点开可以打开或复制链接。
+
+- 从没登录过的节点，配置一载入就启动，不等有连接用到它。登录过的照旧，用到才启动。
+- 链接来自节点自己的消息（IPN bus），总是现在有效的那一条；重新载入配置后会换新的。登录后、配置里去掉节点后，提示自动消失。授权到期（Tailscale 默认半年）时会再提示。
+- 登录状态在 `<应用数据>/files/clash/tailscale/`，重新载入、更新订阅、重启和覆盖安装都不清除，卸载或清除数据才会没有。不进备份。
+- 等登录时，连接页面里失败的原因写「Tailscale 还没登录」，原始错误前加 `tailscale needs a login`。
+- 分享的日志遮掉登录链接、账号、`auth-key` 和 `control-url`。
+- 为了不改内核，`tailnet.go` 用反射取节点里的 `server`。升级 mihomo 后 `TestReachesTheServer` 不过，就是它改了名。
+- Tailscale 的保活不归熄屏省电管：节点启动后，熄屏时仍按它自己的节奏发包。
+
 ## 备份和恢复
 
 「设置 → 备份和恢复」。内容：订阅（`imported` 目录和数据库里的链接、已选节点）、分流设置、访问控制、网络设置、覆写、界面设置。
@@ -181,21 +193,21 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 
 ```
 cd core/src/foss/golang
-go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel
+go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel cfa/native/tailnet
 ```
 
-`core_test.go` 在真实内核里跑合并后的规则，用本机的 SOCKS5 服务器代替节点，覆盖 TCP、UDP、裸 IP、Fake-IP、重载、节点缺失和掉线。Kotlin 部分：
+`core_test.go` 在真实内核里跑合并后的规则，用本机的 SOCKS5 服务器代替节点，覆盖 TCP、UDP、裸 IP、Fake-IP、重载、节点缺失和掉线。`tailnet` 的 `TestLogin` 要先编译 `.github/e2e/tailnet-control`（Tailscale 自己的测试服务器），用环境变量 `TAILNET_CONTROL` 指给它，否则跳过。Kotlin 部分：
 
 ```
 ./gradlew core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
 ```
 
-每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 和 `upgrade-latest` 先装手机上可能有的那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM` 和 `UPGRADE_FROM_LATEST`），再覆盖安装新的；`rest` 测熄屏和亮屏，`quick` 测通知和磁贴，`servers` 用一个假的 Komari 测 VPS 流量；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
+每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 和 `upgrade-latest` 先装手机上可能有的那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM` 和 `UPGRADE_FROM_LATEST`），再覆盖安装新的；`rest` 测熄屏和亮屏，`quick` 测通知和磁贴，`servers` 用一个假的 Komari 测 VPS 流量，`tailnet` 用测试服务器测 Tailscale 登录（真的 Tailscale 帐号没有测）；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
 
 ## 以后维护
 
 - **合并上游 CMFA：** 冲突多半在 `config/load.go`、`tunnel/proxies.go`、`tunnel/connectivity.go`、`ClashManager.kt`、`LogcatActivity.kt`、`LogcatService.kt` 和 `strings.xml`。其余都是新文件。
-- **升级 mihomo：** 先跑 `cfa/native/routing` 的测试。它依赖的内核行为是：`PROCESS-NAME` 用 `DefaultPackageNameResolver`、不支持 UDP 的节点会被跳过、规则文本的解析方式；还有连接日志的写法（`recorder_test.go`）。
+- **升级 mihomo：** 先跑 `cfa/native/routing` 的测试。它依赖的内核行为是：`PROCESS-NAME` 用 `DefaultPackageNameResolver`、不支持 UDP 的节点会被跳过、规则文本的解析方式；还有连接日志的写法（`recorder_test.go`），再跑 `cfa/native/tailnet`。
 - **改设置文件格式：** `routing/file.go` 和 `Routing.kt` 要一起改，并提高 `VERSION`；`RoutingTest.format` 固定了现在的格式。
 - **不要提交** 真实订阅、服务器地址、UUID、密码、Komari 地址和密钥。测试里只用文档保留地址。
 - 许可证限制同 [tsubasa.md](tsubasa.md)：APK 只供自己非商业使用，不要公开发布。

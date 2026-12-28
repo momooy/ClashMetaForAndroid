@@ -24,4 +24,8 @@
     <string name="format_server_traffic_title">%1$s has used %2$d%% of its traffic</string>
     <string name="format_server_traffic_over">%s has used up its traffic</string>
     <string name="format_server_traffic_text">%1$s of %2$s in this cycle</string>
+    <string name="node_login">Nodes that need a login</string>
+    <string name="tailscale_needs_login">Tailscale needs a login</string>
+    <string name="format_node_login_text">The node %s works after you log in. Tap to see the link</string>
+    <string name="open_login_page">Open the login page</string>
 </resources>

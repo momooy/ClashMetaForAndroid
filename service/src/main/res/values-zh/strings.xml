@@ -21,4 +21,8 @@
     <string name="format_server_traffic_title">%1$s 流量已用 %2$d%%</string>
     <string name="format_server_traffic_over">%s 流量已用完</string>
     <string name="format_server_traffic_text">本周期已用 %1$s，上限 %2$s</string>
+    <string name="node_login">节点需要登录</string>
+    <string name="tailscale_needs_login">Tailscale 需要登录</string>
+    <string name="format_node_login_text">登录后，节点「%s」才能用。点这里查看链接</string>
+    <string name="open_login_page">打开登录页</string>
 </resources>

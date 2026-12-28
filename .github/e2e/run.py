@@ -15,7 +15,7 @@ import traceback
 from contextlib import contextmanager
 
 import phone
-from exits import LARGE, LARGE_SIZE, SILENT, Exit, Komari, Subscription, TsubasaExit, Wire
+from exits import LARGE, LARGE_SIZE, SILENT, Exit, Komari, Subscription, Tailnet, TsubasaExit, Wire
 from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
@@ -77,6 +77,10 @@ NODES = PROFILE.replace(JP_BLOCK, f"""tsubasa-nodes:
       [streams]
       udp = true
 """).replace("proxies: [Taxi-JP-Reality, Taxi-JP-Tsubasa, VMISS]", f"proxies: [{JP}, VMISS, Taxi-JP-Reality, {QUIC}]")
+
+# A tailscale node, let in by the test's own control server.
+TAILNET = PROFILE.replace("proxy-groups:", """  - {name: home, type: tailscale, hostname: phone, control-url: "http://10.0.2.2:8900"}
+proxy-groups:""").replace("rules:\n", "rules:\n  - IP-CIDR,100.64.0.0/10,home,no-resolve\n")
 
 OK = "确认"
 results = []
@@ -309,6 +313,30 @@ def notices():
     return [m[1] for r in records() if "channel=server_traffic_channel" in r and (m := re.search(r"android.title=String \((.*)\)", r))]
 
 
+def login_asked(wait=1):
+    """The notification that a node waits for a login, if there is one."""
+    end = time.time() + wait
+    while True:
+        found = [r for r in records() if "channel=node_login_channel" in r]
+        if found or time.time() > end:
+            return re.findall(r"android.(?:title|text)=(?:Spannable)?String \((.*)\)", found[0]) if found else None
+        time.sleep(1)
+
+
+def wait_until(what, seconds):
+    end = time.time() + seconds
+    while time.time() < end:
+        if what():
+            return True
+        time.sleep(1)
+    return False
+
+
+def use_home():
+    """A connection to the tailnet, to a machine that is not there."""
+    as_app("(echo hello; sleep 5) | timeout 9 nc -w 7 100.64.0.99 3389")
+
+
 def records():
     return [r for r in re.split(r"(?=NotificationRecord\()", shell("dumpsys notification --noredact").split("Archive")[0]) if f"pkg={PKG}" in r]
 
@@ -351,17 +379,18 @@ def load():
 
 def quick(exit):
     """How long after now the first connection has its answer, in seconds."""
-    started = time.time()
-    out = as_app("printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 15 nc -w 12 www.example.com 80")
-    took = round(time.time() - started, 2)
-    print("the first connection took", took, repr(out[-40:]))
-    return took if f"EXIT={exit}" in out else None
+    out = as_app("s=$(date +%s%N); (printf 'GET / HTTP/1.0\\r\\n\\r\\n'; sleep 12) | timeout 14 nc -w 12 www.example.com 80 |"
+                 " while read -r l || [ -n \"$l\" ]; do case \"$l\" in *EXIT=*) echo \"$l\" $(($(date +%s%N) - s)); break;; esac; done")
+    print("the first connection:", repr(out))
+    m = re.search(rf"EXIT={re.escape(exit)}\s+(\d+)", out)
+    return round(int(m[1]) / 1e9, 2) if m else None
 
 
 def main():
     vmiss, jp = Exit("VMISS", 1081), Exit("Taxi-JP-Reality", 1082)
     subscription = Subscription(8000)
-    subscription.text = NODES if PART in ("nodes", "rest") else PROFILE
+    subscription.text = NODES if PART in ("nodes", "rest") else TAILNET if PART in ("tailnet", "upgrade-latest") else PROFILE
+    tailnet = Tailnet(8900) if subscription.text == TAILNET else None
     # Another provider's: the same node goes by another name.
     second = Subscription(8001)
     second.text = PROFILE.replace("VMISS", "Tokyo")
@@ -1271,8 +1300,8 @@ def main():
             exit_a.start()
             time.sleep(5)
             wake_phone()
-            took = quick(JP)
-            check("and when the exit began anew", took is not None and took < 6, took)
+            # What was in the old one's tunnel finds out by waiting, awake or not.
+            expect("and carries again when the exit began anew", JP, ("tcp",))
 
         with section("the switch"):
             go("设置")
@@ -1288,6 +1317,127 @@ def main():
             print("per second, switched off:", kept)
             check("switched off, it goes on as with the screen on", kept[1] > on[1] / 2, (on, kept))
             wake_phone()
+
+    if PART == "tailnet":
+        def link():
+            """What the dialog has, opened from the main page."""
+            open_main()
+            tap("Tailscale 需要登录")
+            shown = need(re.compile("http://10.0.2.2:8900/auth/"))
+            return re.search(r"http://\S+", shown.text)[0]
+
+        with section("tailscale asks for a login"):
+            told = login_asked(40)
+            check("a notification says so before anyone uses the node", told is not None and told[0] == "Tailscale 需要登录" and "home" in told[1], told)
+            time.sleep(6)  # it comes down over the top of the screen first
+            open_main()
+            shown = texts()
+            shot("login-card")
+            check("so does the main page", "Tailscale 需要登录" in shown and any("「home」" in t for t in shown), shown)
+            first = link()
+            shot("login-dialog")
+            tap(re.compile("复制链接"))
+            time.sleep(1)
+            check("copying closes it", find(re.compile("复制链接"), 1) is None, texts())
+            expect("the other nodes are as before", "Taxi-JP-Reality", ("tcp",))
+            use_home()
+            go("连接")
+            tap("已断开")
+            time.sleep(2)
+            shown = texts()
+            shot("login-failed")
+            at = shown.index("100.64.0.99:3389")
+            check("a connection says why it failed", "Tailscale 还没登录" in shown[at + 3], shown[at:at + 4])
+            back()
+
+        with section("the link in a log"):
+            go("日志")
+            tap("Clash 日志捕捉工具")
+            time.sleep(2)
+            shell("input keyevent 3")
+            update_profile()
+            check("asked again after an update", login_asked(30) is not None)
+            time.sleep(6)
+            second = link()
+            check("with the link of now", second != first, (first, second))
+            back()
+            open_main()
+            go("日志")
+            time.sleep(1)
+            tap("停止并分享")
+            need(re.compile("分享的日志会遮掉"))
+            log = shell(f"cat {DATA}/cache/logs/clash-*.log")
+            check("the log on the phone has the link", second in log, log[-1500:])
+            buttons = [n for n in phone.screen() if n.text == "分享"]
+            shell("input tap %d %d" % buttons[-1].at)
+            time.sleep(3)
+            shared = shell(f"cat {DATA}/cache/share/*.txt")
+            check("the shared one has not", "[Tailscale](home)" in shared and second.rsplit("/", 1)[1] not in shared, shared[-1500:])
+            back(2)
+
+        with section("the login"):
+            shell("cmd statusbar expand-notifications")
+            time.sleep(2)
+            shot("login-notification")
+            if find(re.compile("打开登录页"), 2) is None:
+                hold(re.compile("Tailscale 需要登录"))
+            tap(re.compile("打开登录页"))
+            check("the button opens the page in the browser", wait_until(lambda: tailnet.logins == 1, 40), (tailnet.logins, texts()))
+            check("the notification goes", wait_until(lambda: login_asked() is None, 20), login_asked())
+            shell("input keyevent 3")
+            open_main()
+            check("the main page is as before", "Tailscale 需要登录" not in texts(), texts())
+            nodes = tailnet.nodes()
+
+        with section("the login lasts"):
+            update_profile()
+            use_home()
+            check("over an update", login_asked(8) is None, login_asked())
+            shell(f"am force-stop {PKG}")
+            wait_vpn(False)
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+            use_home()
+            check("over a restart", login_asked(8) is None, login_asked())
+            check("as the same machine", tailnet.nodes() == nodes, (nodes, tailnet.nodes()))
+
+        with section("the login runs out"):
+            tailnet.expire()
+            check("asked again", login_asked(40) is not None)
+            time.sleep(6)
+            tailnet.login(link())
+            check("until the next login", wait_until(lambda: login_asked() is None, 20), login_asked())
+            back()
+
+        with section("without the node"):
+            shell(f"am force-stop {PKG}")
+            wait_vpn(False)
+            shell(f"rm -rf {DATA}/files/clash/tailscale")
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+            check("a new phone asks", login_asked(40) is not None)
+            time.sleep(6)
+            subscription.text = PROFILE
+            update_profile()
+            check("nothing is asked once it is gone", wait_until(lambda: login_asked() is None, 10), login_asked())
+            open_main()
+            check("nor on the main page", "Tailscale 需要登录" not in texts(), texts())
+
+    if PART == "upgrade-latest":
+        with section("before the upgrade: a login to tailscale", needed=True):
+            use_home()  # the old one starts the node only then, and tells the log
+            found = None
+            for _ in range(20):
+                if found := re.search(r"go to: (http://\S+)", adb("logcat", "-d").decode(errors="replace")):
+                    break
+                time.sleep(1)
+            tailnet.login(found[1])
+            state = f"cat {DATA}/files/clash/tailscale/tailscaled.state"
+            check("before: logged in", wait_until(lambda: "_profiles" in shell(state) and "profile-" in shell(state), 20), shell(state)[:300])
+            time.sleep(3)
+            nodes = tailnet.nodes()
 
     if PART.startswith("upgrade"):
         with section("upgrade", needed=True):
@@ -1343,6 +1493,11 @@ def main():
             check("the VPN starts", wait_vpn(True), texts())
             expect("after: the app", "VMISS", ("tcp",), "www.example.org")
             expect("after: the site", "Taxi-JP-Reality", ("tcp",))
+            if tailnet:
+                use_home()
+                check("after: no new login to tailscale", login_asked(15) is None, login_asked())
+                check("after: the same machine there", tailnet.nodes() == nodes, (nodes, tailnet.nodes()))
+                check("after: it is connected", tailnet.connected(), "no")
             told = notification()
             check("the notification has the nodes", told["title"].startswith("e2e · ") and "VMISS" in told["actions"], told)
             go("流量统计")

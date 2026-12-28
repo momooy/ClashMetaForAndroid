@@ -9,6 +9,8 @@ import (
 	"sync/atomic"
 	"time"
 
+	"cfa/native/tailnet"
+
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
 	"github.com/metacubex/mihomo/component/process"
 	C "github.com/metacubex/mihomo/constant"
@@ -346,6 +348,9 @@ func read(line string) (news, bool) {
 		item.ended = newEnded(m[1], m[6], m[7], m[3], m[4], now)
 		item.ended.Exit = m[2]
 		item.ended.Error = m[8]
+		if tailnet.Waits(m[2]) {
+			item.ended.Error = "tailscale needs a login: " + m[8]
+		}
 		if len(item.ended.Error) > 500 {
 			item.ended.Error = strings.ToValidUTF8(item.ended.Error[:500], "")
 		}

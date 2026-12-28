@@ -15,6 +15,7 @@ import androidx.core.graphics.drawable.IconCompat
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.common.util.intent
 import com.github.kr328.clash.common.util.ticker
+import com.github.kr328.clash.core.model.Login
 import com.github.kr328.clash.design.MainDesign
 import com.github.kr328.clash.design.ui.ToastDuration
 import com.github.kr328.clash.log.LogShare
@@ -54,6 +55,7 @@ class MainActivity : BaseActivity<MainDesign>() {
 
                             if (it == Event.ActivityStart) design.warnOfBackup()
                         }
+                        Event.LoginsChanged -> design.fetchLogins()
                         else -> Unit
                     }
                 }
@@ -67,6 +69,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                         }
                         MainDesign.Request.OpenProxy ->
                             startActivity(ProxyActivity::class.intent)
+                        MainDesign.Request.OpenLogin ->
+                            startActivity(LoginActivity::class.intent)
                         MainDesign.Request.OpenProfiles ->
                             startActivity(ProfilesActivity::class.intent)
                         MainDesign.Request.OpenAppRouting ->
@@ -117,10 +121,15 @@ class MainActivity : BaseActivity<MainDesign>() {
 
         setMode(state.mode)
         setHasProviders(providers.isNotEmpty())
+        fetchLogins()
 
         withProfile {
             setProfileName(queryActive()?.name)
         }
+    }
+
+    private suspend fun MainDesign.fetchLogins() {
+        setLogin(Login.listFromJson(withClash { queryLogins() }).firstOrNull()?.name)
     }
 
     /** Nobody is there when an automatic backup fails, so it is said here, once each. */

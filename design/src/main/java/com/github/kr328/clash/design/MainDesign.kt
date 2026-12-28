@@ -17,6 +17,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     enum class Request {
         ToggleStatus,
         OpenProxy,
+        OpenLogin,
         OpenProfiles,
         OpenAppRouting,
         OpenSiteRouting,
@@ -68,6 +69,13 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
     suspend fun setHasProviders(has: Boolean) {
         withContext(Dispatchers.Main) {
             binding.hasProviders = has
+        }
+    }
+
+    /** [node] waits for a login, or none does. */
+    suspend fun setLogin(node: String?) {
+        withContext(Dispatchers.Main) {
+            binding.login = node
         }
     }
 

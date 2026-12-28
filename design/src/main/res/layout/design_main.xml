@@ -24,6 +24,9 @@
             name="colorClashStopped"
             type="int" />
         <variable
+            name="login"
+            type="String" />
+        <variable
             name="hasProviders"
             type="boolean" />
 
@@ -89,6 +92,16 @@
                     app:text="@{clashRunning ? @string/running : @string/stopped}">
                     <requestFocus />
                 </com.github.kr328.clash.design.view.LargeActionCard>
+
+                <com.github.kr328.clash.design.view.LargeActionCard
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginVertical="@dimen/main_card_margin_vertical"
+                    android:onClick="@{() -> self.request(Request.OpenLogin)}"
+                    android:visibility="@{clashRunning &amp;&amp; login != null ? View.VISIBLE : View.GONE}"
+                    app:icon="@drawable/ic_baseline_key"
+                    app:subtext="@{login != null ? @string/format_login_card(login) : null}"
+                    app:text="@string/tailscale_needs_login" />
 
                 <com.github.kr328.clash.design.view.LargeActionCard
                     android:layout_width="match_parent"

@@ -44,6 +44,9 @@ interface IClashManager {
     /** What the notification and the tile switch: [QuickNodes] as JSON. */
     fun queryQuick(): String
 
+    /** The nodes that wait for a login: a list of [Login] as JSON. */
+    fun queryLogins(): String
+
     /** Has them switch in [group] of the active profile from now on. */
     fun setQuickGroup(group: String)
 

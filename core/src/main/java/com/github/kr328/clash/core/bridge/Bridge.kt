@@ -58,6 +58,7 @@ object Bridge {
     external fun nativeClearOverride(slot: Int)
     external fun nativeQueryConfiguration(): String
     external fun nativeSubscribeLogcat(callback: LogcatInterface)
+    external fun nativeSubscribeLogins(callback: LogcatInterface)
     external fun nativeCoreVersion(): String
 
     external fun nativeSetAgeSecretKey(key: String?)

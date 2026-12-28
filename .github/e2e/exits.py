@@ -10,6 +10,7 @@ import struct
 import subprocess
 import threading
 import time
+import urllib.request
 
 
 # What stands behind these ports: a site that hangs up without a word, and one
@@ -140,6 +141,41 @@ class TsubasaExit:
     def stop(self):
         self.process.kill()
         self.process.wait()
+
+
+class Tailnet:
+    """tailscale's own server for tests (tailnet-control), a process of its own."""
+
+    def __init__(self, port):
+        self.at, self.base = f"http://127.0.0.1:{port}", f"http://10.0.2.2:{port}"
+        self.process = subprocess.Popen(["./tailnet-control-bin", "-listen", f"0.0.0.0:{port}", "-base", self.base], stdout=subprocess.PIPE, text=True)
+        assert self.process.stdout.readline().startswith("listening")
+        self.logins = 0
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.process.stdout:
+            print("tailnet:", line.strip(), flush=True)
+            self.logins += line.startswith("login true")
+
+    def get(self, path):
+        with urllib.request.urlopen(self.at + path, timeout=10) as r:
+            return r.read().decode()
+
+    def login(self, link):
+        """Opens the link, as the user would in a browser."""
+        assert link.startswith(self.base), link
+        return self.get(link[len(self.base):])
+
+    def nodes(self):
+        """How many machines it has let in."""
+        return int(self.get("/test/nodes").split()[0])
+
+    def connected(self):
+        return int(self.get("/test/nodes").split()[2]) > 0
+
+    def expire(self):
+        self.get("/test/expire")
 
 
 class Subscription:

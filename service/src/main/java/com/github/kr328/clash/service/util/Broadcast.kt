@@ -53,6 +53,11 @@ fun Context.sendNodeSelected() {
     sendBroadcastSelf(Intent(Intents.ACTION_NODE_SELECTED))
 }
 
+/** A node waits for a login, or no longer. */
+fun Context.sendLoginsChanged() {
+    sendBroadcastSelf(Intent(Intents.ACTION_LOGINS_CHANGED))
+}
+
 fun Context.sendServiceRecreated() {
     sendBroadcastSelf(Intent(Intents.ACTION_SERVICE_RECREATED))
 }

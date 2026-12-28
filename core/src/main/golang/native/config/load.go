@@ -9,6 +9,7 @@ import (
 
 	"cfa/native/app"
 	"cfa/native/routing"
+	"cfa/native/tailnet"
 	"cfa/native/tsubasa"
 	"cfa/native/tunnel"
 
@@ -189,6 +190,7 @@ func Load(path string) error {
 	hub.ApplyConfig(cfg)
 
 	tsubasa.Apply(specs)
+	tailnet.Apply(cfg.Proxies)
 
 	if loaded.path == path {
 		if changed := routing.Changed(loaded.routing, rules); changed != nil {
@@ -245,4 +247,5 @@ func LoadDefault() {
 	hub.ApplyConfig(cfg)
 
 	tsubasa.Apply(nil)
+	tailnet.Apply(nil)
 }

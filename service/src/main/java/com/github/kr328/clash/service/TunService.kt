@@ -44,6 +44,7 @@ class TunService : VpnService(), CoroutineScope by CoroutineScope(Dispatchers.De
         install(SuspendModule(self))
         install(UsageModule(self))
         install(KomariModule(self))
+        install(LoginModule(self))
 
         try {
             tun.open()

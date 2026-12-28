@@ -24,6 +24,7 @@ object Intents {
     val ACTION_PROFILE_LOADED = "$packageName.intent.action.PROFILE_LOADED"
     val ACTION_OVERRIDE_CHANGED = "$packageName.intent.action.OVERRIDE_CHANGED"
     val ACTION_NODE_SELECTED = "$packageName.intent.action.NODE_SELECTED"
+    val ACTION_LOGINS_CHANGED = "$packageName.intent.action.LOGINS_CHANGED"
     val ACTION_SWITCH_NODE = "$packageName.intent.action.SWITCH_NODE"
 
     const val EXTRA_STOP_REASON = "stop_reason"

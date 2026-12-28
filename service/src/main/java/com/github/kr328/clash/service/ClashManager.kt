@@ -160,6 +160,10 @@ class ClashManager(private val context: Context) : IClashManager,
         return QuickSwitch.query(context).toJson()
     }
 
+    override fun queryLogins(): String {
+        return Login.listToJson(Clash.logins.value)
+    }
+
     override fun setQuickGroup(group: String) {
         store.setQuickGroup(store.activeProfile ?: return, group)
 
