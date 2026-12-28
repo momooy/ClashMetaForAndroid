@@ -22,7 +22,7 @@ class AppSettingsDesign(
     onHideIconChange: (hide: Boolean) -> Unit,
 ) : Design<AppSettingsDesign.Request>(context) {
     enum class Request {
-        ReCreateAllActivities
+        ReCreateAllActivities, AddNodeTile
     }
 
     private val binding = DesignSettingsCommonBinding
@@ -97,6 +97,21 @@ class AppSettingsDesign(
                 summary = R.string.show_traffic_summary
             ) {
                 enabled = !running
+            }
+
+            switch(
+                value = srvStore::restWhenScreenOff,
+                icon = R.drawable.ic_baseline_pause,
+                title = R.string.rest_when_screen_off,
+                summary = R.string.rest_when_screen_off_summary
+            )
+
+            clickable(
+                title = R.string.add_node_tile,
+                icon = R.drawable.ic_baseline_swap_vert,
+                summary = R.string.add_node_tile_summary
+            ) {
+                clicked { requests.trySend(Request.AddNodeTile) }
             }
         }
 

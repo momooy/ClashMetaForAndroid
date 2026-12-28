@@ -23,7 +23,9 @@ import (
 // makes it, and it is closed idleSeconds after the last one ended. Of several
 // nodes only those in use cost the battery anything. A tunnel that is up opens
 // a socket every second to see which network it leaves by, and asks its exit
-// every keepalive, whether or not anything goes through it.
+// every keepalive, whether or not anything goes through it; and with error
+// correction it looks every 25 ms for something to send. With the screen off it
+// does none of that (SetResting).
 const idleSeconds = 60
 
 // protector gives a socket to VpnService.protect, through the same hook the
@@ -47,6 +49,8 @@ var (
 var running struct {
 	sync.Mutex
 	nodes map[string]*node
+	// resting is what SetResting last said, for those that start later.
+	resting bool
 	// ports are, by the address listened on, the node that last had it: one
 	// that takes an address over waits for the one before to have let go.
 	ports map[string]*node
@@ -109,6 +113,32 @@ func Restart() {
 	}
 }
 
+// SetResting says that the phone's screen is off, or on again. A tunnel at rest
+// stays up and carries what comes; but with nothing to carry it asks its exit
+// every 50 seconds or so, and does nothing else by the clock.
+func SetResting(on bool) {
+	running.Lock()
+	defer running.Unlock()
+
+	running.resting = on
+	for _, n := range running.nodes {
+		n.proxy.SetResting(on)
+	}
+}
+
+// Check has every tunnel that is up see at once whether it still carries, and
+// be made again if not: for when the screen comes on, and when the system says
+// that the network is another. It does not wait for them, and costs a question
+// each when all is well.
+func Check() {
+	running.Lock()
+	defer running.Unlock()
+
+	for _, n := range running.nodes {
+		n.proxy.Check()
+	}
+}
+
 // end has a node stop, and forgets it. The lock is held.
 func end(n *node) {
 	n.stop()
@@ -124,6 +154,7 @@ func start(spec *Spec) {
 	n := &node{spec: spec, config: config, listen: listen, done: make(chan struct{})}
 	n.ctx, n.stop = context.WithCancel(context.Background())
 	n.proxy, _ = mobile.NewProxy(n)
+	n.proxy.SetResting(running.resting)
 
 	if running.nodes == nil {
 		running.nodes, running.ports = map[string]*node{}, map[string]*node{}

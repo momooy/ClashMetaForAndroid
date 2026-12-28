@@ -85,6 +85,8 @@ data class BackupSettings(
     val allowIpv6: Boolean,
     val tunStackMode: String,
     val dynamicNotification: Boolean,
+    /** Backups from before there was this say nothing of it. */
+    val restWhenScreenOff: Boolean? = null,
 ) {
     fun applyTo(store: ServiceStore) {
         store.accessControl = AccessControl(accessControlMode, accessControlPackages)
@@ -95,6 +97,7 @@ data class BackupSettings(
         store.allowIpv6 = allowIpv6
         store.tunStackMode = tunStackMode
         store.dynamicNotification = dynamicNotification
+        restWhenScreenOff?.let { store.restWhenScreenOff = it }
     }
 
     companion object {
@@ -108,6 +111,7 @@ data class BackupSettings(
             store.allowIpv6,
             store.tunStackMode,
             store.dynamicNotification,
+            store.restWhenScreenOff,
         )
     }
 }

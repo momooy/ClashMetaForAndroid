@@ -73,4 +73,24 @@ class ServiceStore(context: Context) {
         key = "dynamic_notification",
         defaultValue = true
     )
+
+    /** Does less by the clock while the screen is off. */
+    var restWhenScreenOff by store.boolean(
+        key = "rest_when_screen_off",
+        defaultValue = true
+    )
+
+    /** The group that is switched from the notification and the tile, as `uuid/group`; the others go by the rules. */
+    private var quickGroups by store.stringSet(
+        key = "quick_groups",
+        defaultValue = emptySet()
+    )
+
+    fun quickGroup(profile: UUID): String {
+        return quickGroups.firstOrNull { it.startsWith("$profile/") }?.removePrefix("$profile/").orEmpty()
+    }
+
+    fun setQuickGroup(profile: UUID, group: String) {
+        quickGroups = quickGroups.filterNot { it.startsWith("$profile/") }.toSet() + "$profile/$group"
+    }
 }

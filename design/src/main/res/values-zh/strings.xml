@@ -475,4 +475,16 @@
     <string name="auto_backup_password_text">每份自动备份都用这个密码加密，恢复时要输入它，忘记了无法找回。手机上只留一把由它算出的钥匙，不留密码本身。</string>
     <string name="auto_backup_stop">关闭后不再自动存，已经存好的文件会留在文件夹里。</string>
     <string name="auto_backup_stop_yes">关闭</string>
+
+    <string name="rest_when_screen_off">熄屏省电</string>
+    <string name="rest_when_screen_off_summary">连接不断开，能等的事约一分钟才做一次。如果消息来得慢，就关掉它</string>
+    <string name="switch_node">切换节点</string>
+    <string name="switch_node_none">现在没有可切换的节点：Clash 没在运行，或者用的是直连模式</string>
+    <string name="switch_node_group">换一个策略组</string>
+    <string name="format_switched_to">已切换到 %s</string>
+    <string name="format_not_switched_to">没能切换到 %s</string>
+    <string name="add_node_tile">添加「切换节点」快捷开关</string>
+    <string name="add_node_tile_summary">在下拉面板里换节点，不用打开 Clash</string>
+    <string name="add_node_tile_there">已经添加过了</string>
+    <string name="add_node_tile_yourself">请下拉快捷设置，点编辑，把「切换节点」拖进去</string>
 </resources>

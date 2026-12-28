@@ -41,6 +41,12 @@ interface IClashManager {
 
     fun patchSelector(group: String, name: String): Boolean
 
+    /** What the notification and the tile switch: [QuickNodes] as JSON. */
+    fun queryQuick(): String
+
+    /** Has them switch in [group] of the active profile from now on. */
+    fun setQuickGroup(group: String)
+
     suspend fun healthCheck(group: String)
     suspend fun testProxy(group: String, name: String)
     suspend fun updateProvider(type: Provider.Type, name: String)

@@ -379,3 +379,36 @@ func TestSingleBlockRuns(t *testing.T) {
 	Apply(specs)
 	wantThrough(t, DefaultListen, "exit-a")
 }
+
+// With the screen off, and on again, the nodes carry what they are given: one
+// that is up, one that comes up at rest, one that is started at rest.
+func TestNodesAtRest(t *testing.T) {
+	a, b, atA, atB := setUp(t)
+	t.Cleanup(func() { SetResting(false) })
+	Apply([]*Spec{specOf(a, "jp", atA), specOf(b, "jp-quic", atB)})
+	wantThrough(t, atA, "exit-a")
+	held, err := open(atA)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer held.Close()
+	was := theNode("jp")
+
+	SetResting(true)
+	time.Sleep(4 * time.Second)
+	if got, err := say(held); got != "exit-a:hi" {
+		t.Fatalf("a connection that was open: %q, %v", got, err)
+	}
+	wantThrough(t, atB, "exit-b")
+	third := exittest.FreePort(t)
+	Apply([]*Spec{specOf(a, "jp", atA), specOf(b, "jp-quic", atB), specOf(a, "third", third)})
+	wantThrough(t, third, "exit-a")
+
+	SetResting(false)
+	Check()
+	time.Sleep(300 * time.Millisecond)
+	if got, err := say(held); got != "exit-a:hi" || theNode("jp") != was {
+		t.Fatalf("after the screen came on: %q, %v", got, err)
+	}
+	wantThrough(t, atB, "exit-b")
+}

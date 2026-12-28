@@ -16,7 +16,6 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.util.trafficDownload
 import com.github.kr328.clash.core.util.trafficUpload
 import com.github.kr328.clash.service.R
-import com.github.kr328.clash.service.StatusProvider
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.selects.select
@@ -80,6 +79,7 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
 
         val profileLoaded = receiveBroadcast(capacity = Channel.CONFLATED) {
             addAction(Intents.ACTION_PROFILE_LOADED)
+            addAction(Intents.ACTION_NODE_SELECTED)
         }
 
         val ticker = ticker(TimeUnit.SECONDS.toMillis(1))
@@ -95,7 +95,9 @@ class DynamicNotificationModule(service: Service) : Module<Unit>(service) {
                     }
                 }
                 profileLoaded.onReceive {
-                    builder.setContentTitle(StatusProvider.currentProfile ?: "Not selected")
+                    builder.showNodes(service)
+
+                    if (shouldUpdate) update()
                 }
                 if (shouldUpdate) {
                     ticker.onReceive {

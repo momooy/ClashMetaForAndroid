@@ -566,4 +566,16 @@
     <string name="auto_backup_password_text">Every automatic backup is encrypted with this password. You need it to restore one, and a forgotten password cannot be recovered. The phone keeps a key made from it, not the password itself.</string>
     <string name="auto_backup_stop">No more backups are saved by themselves. The files in the folder stay.</string>
     <string name="auto_backup_stop_yes">Turn off</string>
+
+    <string name="rest_when_screen_off">Save power with the screen off</string>
+    <string name="rest_when_screen_off_summary">Stays connected, but does what can wait only about once a minute. Turn it off if messages come late</string>
+    <string name="switch_node">Switch node</string>
+    <string name="switch_node_none">There is no node to switch now: Clash is not running, or its mode is Direct</string>
+    <string name="switch_node_group">Another group</string>
+    <string name="format_switched_to">Switched to %s</string>
+    <string name="format_not_switched_to">Could not switch to %s</string>
+    <string name="add_node_tile">Add the Switch node tile</string>
+    <string name="add_node_tile_summary">Switch nodes from the quick settings, over any app</string>
+    <string name="add_node_tile_there">The tile is there already</string>
+    <string name="add_node_tile_yourself">Pull down the quick settings, tap edit, and drag Switch node in</string>
 </resources>

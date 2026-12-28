@@ -5,7 +5,6 @@ import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.data.ImportedDao
-import com.github.kr328.clash.service.data.Selection
 import com.github.kr328.clash.service.data.SelectionDao
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
@@ -13,11 +12,13 @@ import com.github.kr328.clash.service.store.RoutingStore
 import com.github.kr328.clash.service.store.ServiceStore
 import com.github.kr328.clash.service.usage.UsageBook
 import com.github.kr328.clash.service.util.importedDir
+import com.github.kr328.clash.service.util.sendNodeSelected
 import com.github.kr328.clash.service.util.sendOverrideChanged
 import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
+import kotlinx.serialization.json.Json
 import java.util.*
 
 class ClashManager(private val context: Context) : IClashManager,
@@ -149,15 +150,19 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override fun patchSelector(group: String, name: String): Boolean {
-        return Clash.patchSelector(group, name).also {
-            val current = store.activeProfile ?: return@also
-
-            if (it) {
-                SelectionDao().setSelected(Selection(current, group, name))
-            } else {
-                SelectionDao().removeSelected(current, group)
-            }
+        return QuickSwitch.select(context, group, name).also {
+            if (!it) SelectionDao().removeSelected(store.activeProfile ?: return@also, group)
         }
+    }
+
+    override fun queryQuick(): String {
+        return Json.encodeToString(QuickNodes.serializer(), QuickSwitch.query(context))
+    }
+
+    override fun setQuickGroup(group: String) {
+        store.setQuickGroup(store.activeProfile ?: return, group)
+
+        context.sendNodeSelected()
     }
 
     override fun patchOverride(slot: Clash.OverrideSlot, configuration: ConfigurationOverride) {

@@ -6,6 +6,8 @@ import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
 import com.github.kr328.clash.common.Global
+import com.github.kr328.clash.core.model.QuickNodes
+import kotlinx.serialization.json.Json
 
 class StatusProvider : ContentProvider() {
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle? {
@@ -17,6 +19,11 @@ class StatusProvider : ContentProvider() {
                     }
                 else
                     null
+            }
+            METHOD_QUICK -> context?.takeIf { serviceRunning }?.let {
+                Bundle().apply {
+                    putString("quick", Json.encodeToString(QuickNodes.serializer(), QuickSwitch.query(it)))
+                }
             }
             else -> super.call(method, arg, extras)
         }
@@ -59,6 +66,7 @@ class StatusProvider : ContentProvider() {
 
     companion object {
         const val METHOD_CURRENT_PROFILE = "currentProfile"
+        const val METHOD_QUICK = "quick"
 
         private const val CLASH_SERVICE_RUNNING_FILE = "service_running.lock"
 

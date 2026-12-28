@@ -7,6 +7,7 @@ import (
 	"unsafe"
 
 	"cfa/native/app"
+	"cfa/native/tsubasa"
 	"cfa/native/tunnel"
 )
 
@@ -63,6 +64,11 @@ func queryGroup(name C.c_string, sortMode C.c_string) *C.char {
 	}
 
 	return marshalJson(response)
+}
+
+//export queryQuick
+func queryQuick(wanted C.c_string) *C.char {
+	return marshalJson(tunnel.QueryQuick(C.GoString(wanted)))
 }
 
 //export healthCheck
@@ -139,4 +145,18 @@ func updateProvider(completable unsafe.Pointer, pType C.c_string, name C.c_strin
 //export suspend
 func suspend(suspended C.int) {
 	tunnel.Suspend(suspended != 0)
+	tsubasa.SetResting(suspended != 0)
+
+	if suspended == 0 {
+		// The phone may have slept, and its timers with it: whether the exit
+		// still knows the tunnel is seen now, and not by the first page asked for.
+		tsubasa.Check()
+	}
+}
+
+// networkChanged is told of every change of the system's networks.
+//
+//export networkChanged
+func networkChanged() {
+	tsubasa.Check()
 }

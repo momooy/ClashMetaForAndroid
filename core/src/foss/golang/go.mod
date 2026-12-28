@@ -150,4 +150,6 @@ replace github.com/metacubex/mihomo => ./clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261224080148-e52c0ef77b48
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261228114839-0b61923769fc
+
+replace github.com/AFK-in-RL/tsubasa => github.com/momooy/tsubasa v0.0.0-20261228114814-c723eec5cb4e

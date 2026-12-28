@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/metacubex/mihomo/adapter/outboundgroup"
@@ -30,6 +31,9 @@ const (
 	inboxLimit = 2000
 	// recordEvery is how often open connections are looked at.
 	recordEvery = 2 * time.Second
+	// recordAtRest is the same with the screen off: what is counted is the same,
+	// and only the end of a connection is noted this much late.
+	recordAtRest = 30 * time.Second
 	// retryWithin is longer than the core goes on dialing for one connection.
 	retryWithin = 15 * time.Second
 
@@ -79,6 +83,9 @@ type recorder struct {
 	inboxMu sync.Mutex
 	inbox   []news
 
+	wake   chan struct{} // there is something to look at now
+	atRest atomic.Bool
+
 	mu       sync.Mutex
 	round    uint64
 	open     map[*statistic.TrackerInfo]*record
@@ -92,6 +99,7 @@ type recorder struct {
 
 func newRecorder() *recorder {
 	return &recorder{
+		wake:     make(chan struct{}, 1),
 		open:     map[*statistic.TrackerInfo]*record{},
 		usage:    map[usageKey]*Usage{},
 		attempts: map[string]*attempt{},
@@ -106,8 +114,29 @@ func init() {
 	go recorded.run()
 }
 
+func (r *recorder) rest(on bool) {
+	if r.atRest.Swap(on) && !on {
+		r.stir()
+	}
+}
+
+func (r *recorder) stir() {
+	select {
+	case r.wake <- struct{}{}:
+	default:
+	}
+}
+
+func (r *recorder) every() time.Duration {
+	if r.atRest.Load() {
+		return recordAtRest
+	}
+
+	return recordEvery
+}
+
 func (r *recorder) run() {
-	wake := make(chan struct{}, 1)
+	wake := r.wake
 
 	go func() {
 		for event := range log.Subscribe() {
@@ -117,10 +146,7 @@ func (r *recorder) run() {
 					r.inbox = append(r.inbox, item)
 				}
 				r.inboxMu.Unlock()
-				select {
-				case wake <- struct{}{}:
-				default:
-				}
+				r.stir()
 			}
 		}
 	}()
@@ -130,7 +156,7 @@ func (r *recorder) run() {
 		if idle < 2 {
 			select {
 			case <-wake:
-			case <-time.After(recordEvery):
+			case <-time.After(r.every()):
 			}
 		} else {
 			<-wake

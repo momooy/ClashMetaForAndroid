@@ -170,6 +170,10 @@ abstract class BaseActivity<D : Design<*>> : AppCompatActivity(),
         events.trySend(Event.ProfileLoaded)
     }
 
+    override fun onNodeSelected() {
+        events.trySend(Event.NodeSelected)
+    }
+
     override fun onServiceRecreated() {
         events.trySend(Event.ServiceRecreated)
     }
@@ -227,6 +231,7 @@ abstract class BaseActivity<D : Design<*>> : AppCompatActivity(),
         ClashStop,
         ClashStart,
         ProfileLoaded,
+        NodeSelected,
         ProfileChanged,
         ProfileUpdateCompleted,
         ProfileUpdateFailed,

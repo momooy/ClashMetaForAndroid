@@ -42,6 +42,7 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
         override fun onAvailable(network: Network) {
             Log.i("NetworkObserve onAvailable network=$network")
             networkInfos[network] = NetworkInfo()
+            Clash.networkChanged()
         }
 
         override fun onLosing(network: Network, maxMsToLive: Int) {
@@ -56,6 +57,7 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
             Log.i("NetworkObserve onLost network=$network")
             networkInfos.remove(network)
             notifyDnsChange()
+            Clash.networkChanged()
 
             networks.trySend(network)
         }
@@ -64,6 +66,7 @@ class NetworkObserveModule(service: Service) : Module<Network>(service) {
             Log.i("NetworkObserve onLinkPropertiesChanged network=$network $linkProperties")
             networkInfos[network]?.dnsList = linkProperties.dnsServers
             notifyDnsChange()
+            Clash.networkChanged()
 
             networks.trySend(network)
         }

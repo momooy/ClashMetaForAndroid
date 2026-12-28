@@ -46,6 +46,13 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeSuspend(JNIEnv *env, jobjec
     suspend((int) suspended);
 }
 
+JNIEXPORT void JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeNetworkChanged(JNIEnv *env, jobject thiz) {
+    TRACE_METHOD();
+
+    networkChanged();
+}
+
 
 JNIEXPORT jstring JNICALL
 Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryTunnelState(JNIEnv *env, jobject thiz) {
@@ -341,6 +348,17 @@ Java_com_github_kr328_clash_core_bridge_Bridge_nativeUpdateProvider(JNIEnv *env,
     scoped_string _name = get_string(name);
 
     updateProvider(_completable, _type, _name);
+}
+
+JNIEXPORT jstring JNICALL
+Java_com_github_kr328_clash_core_bridge_Bridge_nativeQueryQuick(JNIEnv *env, jobject thiz,
+                                                                jstring wanted) {
+    TRACE_METHOD();
+
+    scoped_string _wanted = get_string(wanted);
+    scoped_string response = queryQuick(_wanted);
+
+    return new_string(response);
 }
 
 JNIEXPORT jstring JNICALL

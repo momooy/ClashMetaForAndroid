@@ -49,6 +49,16 @@ class ProxyActivity : BaseActivity<ProxyDesign>() {
                                 finish()
                             }
                         }
+                        // Perhaps from the notification, over this page.
+                        Event.NodeSelected -> launch {
+                            names.forEachIndexed { idx, name ->
+                                val now = withClash { queryProxyGroup(name, uiStore.proxySort) }.now
+
+                                if (now != states[idx].now) {
+                                    design.requests.trySend(ProxyDesign.Request.Reload(idx))
+                                }
+                            }
+                        }
                         else -> Unit
                     }
                 }

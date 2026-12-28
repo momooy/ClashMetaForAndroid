@@ -48,6 +48,11 @@ fun Context.sendOverrideChanged() {
     sendBroadcastSelf(intent)
 }
 
+/** A group has another node, or another group is the one to switch. */
+fun Context.sendNodeSelected() {
+    sendBroadcastSelf(Intent(Intents.ACTION_NODE_SELECTED))
+}
+
 fun Context.sendServiceRecreated() {
     sendBroadcastSelf(Intent(Intents.ACTION_SERVICE_RECREATED))
 }

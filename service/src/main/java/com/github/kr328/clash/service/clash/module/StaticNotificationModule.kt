@@ -12,7 +12,6 @@ import com.github.kr328.clash.common.compat.startForegroundCompat
 import com.github.kr328.clash.common.constants.Components
 import com.github.kr328.clash.common.constants.Intents
 import com.github.kr328.clash.service.R
-import com.github.kr328.clash.service.StatusProvider
 import kotlinx.coroutines.channels.Channel
 
 class StaticNotificationModule(service: Service) : Module<Unit>(service) {
@@ -36,15 +35,14 @@ class StaticNotificationModule(service: Service) : Module<Unit>(service) {
     override suspend fun run() {
         val loaded = receiveBroadcast(capacity = Channel.CONFLATED) {
             addAction(Intents.ACTION_PROFILE_LOADED)
+            addAction(Intents.ACTION_NODE_SELECTED)
         }
 
         while (true) {
             loaded.receive()
 
-            val profileName = StatusProvider.currentProfile ?: "Not selected"
-
             val notification = builder
-                .setContentTitle(profileName)
+                .showNodes(service)
                 .setContentText(service.getText(R.string.running))
                 .build()
 

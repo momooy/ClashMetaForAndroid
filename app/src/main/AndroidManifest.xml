@@ -203,6 +203,14 @@
             android:exported="false"
             android:label="@string/usage" />
         <activity
+            android:name=".NodeSwitchActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:label="@string/switch_node"
+            android:launchMode="singleTask"
+            android:taskAffinity=""
+            android:theme="@style/NodeSwitchTheme" />
+        <activity
             android:name=".HelpActivity"
             android:configChanges="uiMode"
             android:exported="false"
@@ -226,6 +234,17 @@
             android:exported="true"
             android:icon="@drawable/ic_logo_service"
             android:label="@string/launch_name"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <service
+            android:name=".NodeTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_baseline_swap_vert"
+            android:label="@string/switch_node"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
