@@ -53,6 +53,8 @@ class LoginModule(service: Service) : Module<Unit>(service) {
                 .setStyle(NotificationCompat.BigTextStyle().bigText(text))
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setOnlyAlertOnce(true)
+                // Android would fold it away with the one that always stands there.
+                .setGroup(CHANNEL_ID)
                 .setContentIntent(open(Intent().setComponent(Components.LOGIN_ACTIVITY)))
                 .addAction(
                     0,

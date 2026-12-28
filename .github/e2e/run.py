@@ -317,7 +317,8 @@ def login_asked(wait=1):
     """The notification that a node waits for a login, if there is one."""
     end = time.time() + wait
     while True:
-        found = [r for r in records() if "channel=node_login_channel" in r]
+        # Android also names the one that rang last, without what is in it.
+        found = [r for r in records() if "channel=node_login_channel" in r and "android.title=" in r]
         if found or time.time() > end:
             return re.findall(r"android.(?:title|text)=(?:Spannable)?String \((.*)\)", found[0]) if found else None
         time.sleep(1)
@@ -348,6 +349,33 @@ def sleep_phone():
 
 def wake_phone():
     shell("input keyevent 224; wm dismiss-keyguard")
+
+
+def still_notification():
+    """Written anew each second it would never be still enough to be looked at."""
+    open_main()
+    tap("运行中")
+    wait_vpn(False)
+    go("设置")
+    tap("应用")
+    tap("显示流量")
+    shot("app-settings")
+    shown = texts()
+    open_main()
+    tap("点此启动")
+    wait_vpn(True)
+    return shown
+
+
+def open_shade(what):
+    """Has the notifications come down, with this one among them."""
+    for _ in range(4):
+        shell("cmd statusbar expand-notifications")
+        time.sleep(2)
+        if find(re.compile(what), 2):
+            return
+        shell("cmd statusbar collapse")
+        time.sleep(1)
 
 
 def open_picker(name=None):
@@ -776,7 +804,15 @@ def main():
         print("\n".join(told[:60]))
         check("the log has no password", "e2e-tunnel-password" not in log and "e2e-sub-token" not in log,
               [l for l in log.splitlines() if "e2e-tunnel-password" in l or "e2e-sub-token" in l][:5])
-        check("no socket was refused by the VPN", "protect refused" not in log, [l for l in told if "refused" in l][:5])
+        # A look for the network can be under way as the VPN goes off: that socket
+        # is refused too, rightly, within a moment of its node being stopped.
+        def moment(line):
+            h, m, s = line.split()[1].split(":")
+            return int(h) * 3600 + int(m) * 60 + float(s)
+
+        stops = [moment(l) for l in told if l.endswith(": stopped")]
+        refused = [l for l in told if "protect refused" in l and not any(0 <= moment(l) - s < 1 for s in stops)]
+        check("no socket was refused by the VPN", not refused, refused[:5])
 
     if PART in ("", "tools"):
         with section("connections"):
@@ -1047,26 +1083,15 @@ def main():
 
     if PART in ("", "quick"):
         with section("the notification switches nodes"):
-            # Written anew each second it would never be still enough to be looked at.
-            open_main()
-            tap("运行中")
-            wait_vpn(False)
-            go("设置")
-            tap("应用")
-            tap("显示流量")
-            shot("app-settings")
-            shown = texts()
+            shown = still_notification()
             check("the new settings are there", "熄屏省电" in shown and "添加「切换节点」快捷开关" in shown, shown)
-            open_main()
-            tap("点此启动")
-            wait_vpn(True)
 
             told = notification()
             check("it names the profile and the node", told["title"] == "e2e · Taxi-JP-Reality", told)
             check("it has the others on its buttons", told["actions"] == ["Taxi-JP-Tsubasa", "VMISS"], told)
 
-            shell("input keyevent 3; cmd statusbar expand-notifications")
-            time.sleep(2)
+            shell("input keyevent 3")
+            open_shade("e2e · ")
             if find("VMISS", 2) is None:  # folded up
                 at = need(re.compile("e2e · ")).at
                 shell("input swipe %d %d %d %d 400" % (*at, at[0], at[1] + 500))
@@ -1327,6 +1352,7 @@ def main():
             return re.search(r"http://\S+", shown.text)[0]
 
         with section("tailscale asks for a login"):
+            still_notification()
             told = login_asked(40)
             check("a notification says so before anyone uses the node", told is not None and told[0] == "Tailscale 需要登录" and "home" in told[1], told)
             time.sleep(6)  # it comes down over the top of the screen first
@@ -1336,7 +1362,7 @@ def main():
             check("so does the main page", "Tailscale 需要登录" in shown and any("「home」" in t for t in shown), shown)
             first = link()
             shot("login-dialog")
-            tap(re.compile("复制链接"))
+            tap("复制链接")
             time.sleep(1)
             check("copying closes it", find(re.compile("复制链接"), 1) is None, texts())
             expect("the other nodes are as before", "Taxi-JP-Reality", ("tcp",))
@@ -1376,12 +1402,12 @@ def main():
             back(2)
 
         with section("the login"):
-            shell("cmd statusbar expand-notifications")
-            time.sleep(2)
+            open_shade("Tailscale 需要登录")
             shot("login-notification")
-            if find(re.compile("打开登录页"), 2) is None:
-                hold(re.compile("Tailscale 需要登录"))
-            tap(re.compile("打开登录页"))
+            check("the notification has a button for it", "打开登录页" in "".join(r for r in records() if "channel=node_login_channel" in r), records())
+            if find("打开登录页", 2) is None:
+                tap(re.compile("Tailscale 需要登录"))  # the dialog has the same button
+            tap("打开登录页")
             check("the button opens the page in the browser", wait_until(lambda: tailnet.logins == 1, 40), (tailnet.logins, texts()))
             check("the notification goes", wait_until(lambda: login_asked() is None, 20), login_asked())
             shell("input keyevent 3")
