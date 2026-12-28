@@ -3,7 +3,8 @@ name: Try (Tsubasa)
 # Uses the app on an emulator: routing by app and by site, access control, an
 # update, a node that goes, the delay test and sharing a log (.github/e2e).
 # "upgrade" puts it over the APK of an earlier run (UPGRADE_FROM), as on the
-# owner's phone. "nodes" has two tsubasa nodes in one subscription, with exits
+# owner's phone. "rest" is about the screen going off and on, "quick" about the
+# notification and the tile, "servers" about Komari, with a made-up one. "nodes" has two tsubasa nodes in one subscription, with exits
 # that speak the protocol (.github/e2e/tsubasa-exit). It runs after each build, and on the last build when only the test changes.
 
 on:
@@ -25,9 +26,10 @@ permissions:
   actions: read
 
 env:
-  # The build on the owner's phone. GitHub keeps an APK for 30 days: name a later
-  # run then.
-  UPGRADE_FROM: "51509551269"
+  # The builds that may be on the owner's phone: the last one they were given, and
+  # the last before this one. GitHub keeps an APK for 30 days: name later runs then.
+  UPGRADE_FROM: "51525972141"
+  UPGRADE_FROM_LATEST: "51550916496"
 
 jobs:
   Try:
@@ -36,7 +38,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, copying, keeping, tools, usage, upgrade, nodes]
+        part: [routing, copying, keeping, tools, usage, upgrade, upgrade-latest, nodes, quick, servers, rest]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -64,21 +66,21 @@ jobs:
           github-token: ${{ github.token }}
 
       - uses: actions/download-artifact@v7
-        if: matrix.part == 'upgrade'
+        if: startsWith(matrix.part, 'upgrade')
         with:
           name: cmfa-tsubasa-universal
           path: old
-          run-id: ${{ env.UPGRADE_FROM }}
+          run-id: ${{ matrix.part == 'upgrade' && env.UPGRADE_FROM || env.UPGRADE_FROM_LATEST }}
           github-token: ${{ github.token }}
 
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
-        if: matrix.part == 'nodes'
+        if: matrix.part == 'nodes' || matrix.part == 'rest'
         with:
           go-version: '1.27'
           cache: false
 
       - name: The tsubasa exits
-        if: matrix.part == 'nodes'
+        if: matrix.part == 'nodes' || matrix.part == 'rest'
         run: |
           (cd .github/e2e/tsubasa-exit && go build -o ../../../tsubasa-exit-bin .)
           # One of them is on 443, as the real one.

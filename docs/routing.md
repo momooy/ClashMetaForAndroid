@@ -1,4 +1,4 @@
-# 应用分流、网站分流、连接、流量统计、备份和日志分享
+# 应用分流、网站分流、连接、流量统计、切换节点、熄屏省电、VPS 流量、备份和日志分享
 
 需求见 [android-routing-handoff.md](android-routing-handoff.md)，这里写实现方式和维护方法。
 
@@ -94,17 +94,48 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 
 主页的「流量统计」，按天或按月看每个节点、每个应用用了多少。点节点看是哪些应用用的，点应用看走了哪些节点。
 
-- 数据来自同一个 recorder。后台进程每 15 秒取走一次增量，记在取走那一刻的日期上，每分钟写一次文件；熄屏、关机、停止 VPN 和打开页面时立即写。进程被强行结束最多丢一分钟。
+- 数据来自同一个 recorder。后台进程每 15 秒（熄屏时 5 分钟）取走一次增量，记在取走那一刻的日期上，每分钟写一次文件；熄屏、关机、停止 VPN 和打开页面时立即写。进程被强行结束最多丢一分钟。
 - 每天一个文件：`<应用数据>/files/usage/2026-12-24.json`，整份替换写入。最多留 396 天；一天里「节点 × 应用」超过 3000 组的部分并入「其他」。
 - 按手机当时的时区算日期。
 - 统计的是手机和节点之间的应用数据，不含协议开销。绕过 VPN 的应用不经过 Clash，没有统计。延迟测试不计入。
 - 用了 `dialer-proxy` 的节点，中转那一段会另记在中转节点上，属于「Clash 自己的连接」。
 - 统计不进备份。
 
+## 切换节点
+
+不用打开 Clash 就能换节点，都由用户手动切换，不会自动换。
+
+- **通知：** 标题是「配置 · 当前节点」，按钮是其他节点。其他节点超过三个时显示前两个和「更多」，后者打开节点列表。
+- **快捷开关：** 「切换节点」是另一个磁贴（`NodeTileService`），原来的开关不变。点它会在当前应用上面弹出节点列表（`NodeSwitchActivity`）。「设置 → 应用」里可以添加，Android 13 起由系统询问，更早的要自己拖进去。
+- **切的是哪个策略组：** 规则模式下是最后的 `MATCH` 指向的策略组；它不是手选组时，取规则里用得最多的手选组（不算只管单个应用的规则）；全局模式是 `GLOBAL`。在列表里点「换一个策略组」可以改，按配置记住。规则见 `tunnel/quick.go`。
+- 和代理页一样，切换后关掉这个策略组的旧连接，选择会保存。给应用或网站单独设的出口排在策略组前面，不受影响。
+- `QuickSwitch.kt` 是通知、磁贴和代理页共用的切换入口。
+
+## 熄屏省电
+
+「设置 → 应用 → 熄屏省电」，默认打开，运行中也能改。熄屏后连接不断开，能等的事约一分钟才做一次，亮屏或换网络时马上检查隧道。原理见 [tsubasa.md](tsubasa.md) 的 With the screen off。
+
+- 应用自己的部分：记录连接的 recorder 从每秒一次改为 30 秒一次，流量统计从 15 秒改为 5 分钟，通知本来就不刷新。
+- mihomo 自己的流量计数器每秒跑一次，不改内核关不掉，所以没有动。
+- 实际省多少电、消息会不会变慢，只能在真手机上看；各家系统熄屏后的限制也不同。
+
+## VPS 流量
+
+主页的「VPS 流量」，从用户自己的 [Komari](https://github.com/komari-monitor/komari) 读每台 VPS 的用量和上限，快用完时发通知。代码在 `service/komari/`。
+
+- 只读三样：`GET /api/nodes`（名称、上限、算法）、`POST /api/rpc2` 的 `common:getNodesLatestStatus`（用量、周期）和 `common:getMe`、`common:getVersion`（密钥对不对、版本）。需要 Komari 1.1.0 以上。
+- 用量按 Komari 设的算法算（和、较大、较小、上传、下载）。在 app 里给某一台另设上限，只影响这里的提醒。
+- Komari 1.7.0 起可以由服务端按周期计数，页面会写明起止日期；否则是 VPS 上的探针自己累计。
+- Clash 运行并且亮屏时每半小时看一次，熄屏时不看，打开页面时也看。到提醒线（默认 80%）、95% 和 100% 各提醒一次，新周期重新开始。
+- **密钥：** 1.7.0 起用只有 `nodes:read` 的密钥。更早的版本里，密钥等于管理员，能在 VPS 上执行命令，页面会提醒。app 还会试两个不改变任何东西的请求（`admin:getLastRunVersion`、`admin:terminalList`），有一个能通过就提醒权限过大；写入类的权限没法这样试出来。
+- 地址和密钥在 `<应用数据>/no_backup/komari.json`，不进备份，也不进系统的云备份；界面进程拿不到密钥，分享日志时地址和密钥都会遮掉。换地址时旧密钥一起删掉。
+- 不跟随跳转，免得密钥发到别的地址。允许 `http://`（`network_security_config.xml`），但会先提醒不加密。
+- 请求从 VPN 里走，按用户自己的规则选出口。
+
 ## 备份和恢复
 
 「设置 → 备份和恢复」。内容：订阅（`imported` 目录和数据库里的链接、已选节点）、分流设置、访问控制、网络设置、覆写、界面设置。
-不包含：自己导入的 Geo 数据库、「隐藏应用图标」。
+不包含：自己导入的 Geo 数据库、「隐藏应用图标」、Komari 的地址和密钥、通知里切换的是哪个策略组。
 
 - 设了密码：PBKDF2-HMAC-SHA256（31 万轮）得到密钥，64 KB 一段用 AES-256-GCM 加密，段的顺序和结尾都受保护。格式见 `service/backup/BackupFile.kt`。需要 Android 8 以上。
 - 没设密码：就是一个 zip，任何人都能读，所以界面会再确认一次。
@@ -159,12 +190,12 @@ go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel
 ./gradlew core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
 ```
 
-每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 先装手机上那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM`），再覆盖安装新的；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
+每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 和 `upgrade-latest` 先装手机上可能有的那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM` 和 `UPGRADE_FROM_LATEST`），再覆盖安装新的；`rest` 测熄屏和亮屏，`quick` 测通知和磁贴，`servers` 用一个假的 Komari 测 VPS 流量；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
 
 ## 以后维护
 
 - **合并上游 CMFA：** 冲突多半在 `config/load.go`、`tunnel/proxies.go`、`tunnel/connectivity.go`、`ClashManager.kt`、`LogcatActivity.kt`、`LogcatService.kt` 和 `strings.xml`。其余都是新文件。
 - **升级 mihomo：** 先跑 `cfa/native/routing` 的测试。它依赖的内核行为是：`PROCESS-NAME` 用 `DefaultPackageNameResolver`、不支持 UDP 的节点会被跳过、规则文本的解析方式；还有连接日志的写法（`recorder_test.go`）。
 - **改设置文件格式：** `routing/file.go` 和 `Routing.kt` 要一起改，并提高 `VERSION`；`RoutingTest.format` 固定了现在的格式。
-- **不要提交** 真实订阅、服务器地址、UUID、密码。测试里只用文档保留地址。
+- **不要提交** 真实订阅、服务器地址、UUID、密码、Komari 地址和密钥。测试里只用文档保留地址。
 - 许可证限制同 [tsubasa.md](tsubasa.md)：APK 只供自己非商业使用，不要公开发布。

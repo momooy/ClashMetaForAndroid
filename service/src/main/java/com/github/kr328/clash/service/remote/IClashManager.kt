@@ -51,6 +51,12 @@ interface IClashManager {
     suspend fun testProxy(group: String, name: String)
     suspend fun updateProvider(type: Provider.Type, name: String)
 
+    /** A [com.github.kr328.clash.service.komari.KomariState] as JSON, after a new look if [refresh]. */
+    suspend fun queryKomari(refresh: Boolean): String
+
+    /** Applies a [com.github.kr328.clash.service.komari.KomariPatch], as JSON, and gives the state after it. */
+    suspend fun patchKomari(patch: String): String
+
     fun queryOverride(slot: Clash.OverrideSlot): ConfigurationOverride
     fun patchOverride(slot: Clash.OverrideSlot, configuration: ConfigurationOverride)
     fun clearOverride(slot: Clash.OverrideSlot)

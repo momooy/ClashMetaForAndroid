@@ -13,7 +13,6 @@ import com.github.kr328.clash.design.store.UiStore
 import com.github.kr328.clash.util.withClash
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import kotlinx.coroutines.*
-import kotlinx.serialization.json.Json
 import kotlin.coroutines.resume
 import com.github.kr328.clash.R as AppR
 
@@ -55,7 +54,7 @@ class NodeSwitchActivity : AppCompatActivity(), CoroutineScope by MainScope() {
 
     private suspend fun switch() {
         while (true) {
-            val quick = Json.decodeFromString(QuickNodes.serializer(), withClash { queryQuick() })
+            val quick = QuickNodes.fromJson(withClash { queryQuick() })
 
             if (quick.nodes.isEmpty()) return toast(getString(R.string.switch_node_none))
 

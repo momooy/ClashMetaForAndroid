@@ -203,6 +203,11 @@
             android:exported="false"
             android:label="@string/usage" />
         <activity
+            android:name=".ServerTrafficActivity"
+            android:configChanges="uiMode"
+            android:exported="false"
+            android:label="@string/server_traffic" />
+        <activity
             android:name=".NodeSwitchActivity"
             android:excludeFromRecents="true"
             android:exported="false"

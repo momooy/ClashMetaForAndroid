@@ -91,7 +91,7 @@ the node (one handshake, a round trip or two to the exit) and closed a minute
 after the last one has ended. A node that is not chosen costs nothing. A
 tunnel that is up opens a socket every second, to notice a change of network,
 and sends a question every 15 seconds or so (`keepalive`), also with nothing to
-carry.
+carry, while the screen is on.
 
 - Several nodes in use at once each have their tunnel.
 - The delay test uses every node it tests, and so has each tunnel up for a
@@ -100,6 +100,25 @@ carry.
   `select` group.
 - A connection to an exit that does not answer fails after up to ten seconds.
 - `control` or `metrics` in `config` keeps that node's tunnel up all the time.
+
+### With the screen off
+
+A tunnel that is up does a lot by the clock: the error correction looks every
+25 ms, other parts every second, and the exit is asked every 15 seconds. With
+the screen off, and "Save power with the screen off" on (Settings, App), a
+tunnel that has nothing to carry does all of that in one go about every 55
+seconds. That is often enough for the port that a home router or a mobile
+network keeps open for UDP in most cases, and the exit notices nothing. What is
+sent or arrives in between is carried as always.
+
+When the screen comes on, and on each change of the phone's networks, the
+exit is asked at once whether it still knows the tunnel. Without an answer the
+tunnel is made anew, in a round trip or two, and does not wait for the failure
+to be noticed. The exit needs no change for this.
+
+A phone in deep sleep stops the clocks of all apps, so the pause can be longer
+than 55 seconds. What of that is good for the battery, and whether a message
+comes later, can be seen only on the phone.
 
 ## How it works
 

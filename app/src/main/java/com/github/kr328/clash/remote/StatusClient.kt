@@ -6,7 +6,6 @@ import com.github.kr328.clash.common.constants.Authorities
 import com.github.kr328.clash.common.log.Log
 import com.github.kr328.clash.core.model.QuickNodes
 import com.github.kr328.clash.service.StatusProvider
-import kotlinx.serialization.json.Json
 
 class StatusClient(private val context: Context) {
     private val uri: Uri
@@ -39,7 +38,7 @@ class StatusClient(private val context: Context) {
         return try {
             context.contentResolver.call(uri, StatusProvider.METHOD_QUICK, null, null)
                 ?.getString("quick")
-                ?.let { Json.decodeFromString(QuickNodes.serializer(), it) }
+                ?.let(QuickNodes::fromJson)
         } catch (e: Exception) {
             Log.w("Query quick nodes: $e", e)
 

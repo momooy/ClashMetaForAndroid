@@ -22,6 +22,7 @@ class MainDesign(context: Context) : Design<MainDesign.Request>(context) {
         OpenSiteRouting,
         OpenConnections,
         OpenUsage,
+        OpenServerTraffic,
         OpenProviders,
         OpenLogs,
         OpenSettings,

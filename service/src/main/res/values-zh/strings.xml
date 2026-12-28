@@ -17,4 +17,8 @@
     <string name="profile_service_status">配置文件服务状态</string>
     <string name="profile_process_result">配置文件处理结果</string>
     <string name="more_nodes">更多</string>
+    <string name="server_traffic">VPS 流量</string>
+    <string name="format_server_traffic_title">%1$s 流量已用 %2$d%%</string>
+    <string name="format_server_traffic_over">%s 流量已用完</string>
+    <string name="format_server_traffic_text">本周期已用 %1$s，上限 %2$s</string>
 </resources>

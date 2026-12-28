@@ -20,4 +20,8 @@
     <string name="profile_updating">Profile Updating</string>
     <string name="more_nodes">More</string>
     <string name="format_profile_node" translatable="false">%1$s · %2$s</string>
+    <string name="server_traffic">Server traffic</string>
+    <string name="format_server_traffic_title">%1$s has used %2$d%% of its traffic</string>
+    <string name="format_server_traffic_over">%s has used up its traffic</string>
+    <string name="format_server_traffic_text">%1$s of %2$s in this cycle</string>
 </resources>

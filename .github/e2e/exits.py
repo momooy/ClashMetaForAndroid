@@ -2,11 +2,14 @@
 a connection shows which exit it took. Port 443 is passed on for real, as the
 delay test needs a site to answer. Also serves the test subscription."""
 import http.server
+import json
+import select
 import socket
 import socketserver
 import struct
 import subprocess
 import threading
+import time
 
 
 # What stands behind these ports: a site that hangs up without a word, and one
@@ -156,3 +159,112 @@ class Subscription:
 
         server = http.server.ThreadingHTTPServer(("0.0.0.0", port), H)
         threading.Thread(target=server.serve_forever, daemon=True).start()
+
+
+class Wire:
+    """The way to an exit, which counts what goes over it. It can also forget the
+    phone, as the router of a home does with one that was silent for long: what
+    comes from the phone then reaches the exit from another port, and the answers
+    to the old one are lost."""
+
+    def __init__(self, port, to):
+        self.count, self.bytes, self.to = 0, 0, ("127.0.0.1", to)
+        self.near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.near.bind(("0.0.0.0", port))
+        self.far = {}  # by the address the phone sends from
+        threading.Thread(target=self.run, daemon=True).start()
+
+    def forget(self):
+        self.far, old = {}, self.far
+        time.sleep(0.3)
+        for s in old.values():
+            s.close()
+
+    def run(self):
+        while True:
+            far = dict(self.far)
+            ready, _, _ = select.select([self.near, *far.values()], [], [], 0.2)
+            for s in ready:
+                try:
+                    data, peer = s.recvfrom(65535)
+                except OSError:
+                    continue
+                self.count += 1
+                self.bytes += len(data)
+                if s is not self.near:
+                    self.near.sendto(data, next(p for p, f in far.items() if f is s))
+                    continue
+                if peer not in self.far:
+                    self.far[peer] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+                self.far[peer].sendto(data, self.to)
+
+
+class Komari:
+    """Answers as Komari 1.7.0 does on a private site (web/router, web/rpc/jsonrpc)."""
+
+    GB = 1 << 30
+
+    def __init__(self, port, key):
+        self.key, self.version, self.scopes, self.asked = key, "1.7.0", {"nodes:read"}, []
+        self.nodes = {  # name: limit in GB, how it counts, up and down in GB, online
+            "vmiss-la": [1000, "sum", 300, 550, True],
+            "taxi-tokyo": [500, "max", 60, 100, True],
+            "bench-box": [0, "", 1, 2, False],
+        }
+        outer = self
+
+        class H(http.server.BaseHTTPRequestHandler):
+            def answer(self, code, value):
+                body = json.dumps(value).encode()
+                self.send_response(code)
+                self.send_header("Content-Length", str(len(body)))
+                self.end_headers()
+                self.wfile.write(body)
+
+            def handle_any(self):
+                body = self.rfile.read(int(self.headers.get("Content-Length") or 0))
+                outer.asked.append(f"{self.command} {self.path}")
+                if self.headers.get("Authorization") != f"Bearer {outer.key}":
+                    return self.answer(401, {"status": "error", "message": "Private site is enabled, please login first."})
+                if self.path == "/api/nodes":
+                    return self.answer(200, {"status": "success", "message": "", "data": outer.list()})
+                if self.path == "/api/rpc2":
+                    return self.answer(200, [outer.rpc(c) for c in json.loads(body)])
+                self.answer(404, {})
+
+            do_GET = do_POST = handle_any
+
+            def log_message(self, *_):
+                pass
+
+        server = http.server.ThreadingHTTPServer(("0.0.0.0", port), H)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+
+    def list(self):
+        return [{"uuid": f"id-{name}", "name": name, "weight": i, "hidden": False, "ipv4": "192.0.2.77",
+                 "traffic_limit": limit * self.GB, "traffic_limit_type": kind}
+                for i, (name, (limit, kind, *_)) in enumerate(self.nodes.items())]
+
+    def status(self):
+        return {f"id-{name}": {
+            "client": f"id-{name}", "time": "2026-12-28T10:00:00.123456789+08:00", "online": online,
+            "net_total_up": up * self.GB, "net_total_down": down * self.GB, "traffic_cycle_mode": "monthly",
+            "traffic_cycle_start": "2026-12-01T00:00:00+08:00", "traffic_cycle_end": "2027-01-01T00:00:00+08:00",
+        } for name, (_, _, up, down, online) in self.nodes.items()}
+
+    def rpc(self, call):
+        def ok(value):
+            return {"jsonrpc": "2.0", "id": call["id"], "result": value}
+
+        def scoped(scope):
+            if scope in self.scopes:
+                return ok({})
+            return {"jsonrpc": "2.0", "id": call["id"], "error": {"code": -32041, "message": "permission denied"}}
+
+        return {
+            "common:getMe": lambda: ok({"logged_in": True, "username": "phone"}),
+            "common:getVersion": lambda: ok({"version": self.version, "hash": "e2e"}),
+            "common:getNodesLatestStatus": lambda: ok(self.status()),
+            "admin:getLastRunVersion": lambda: scoped("system:read"),
+            "admin:terminalList": lambda: scoped("terminal:access"),
+        }[call["method"]]()

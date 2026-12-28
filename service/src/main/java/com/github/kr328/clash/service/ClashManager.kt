@@ -6,6 +6,8 @@ import com.github.kr328.clash.core.Clash
 import com.github.kr328.clash.core.model.*
 import com.github.kr328.clash.service.data.ImportedDao
 import com.github.kr328.clash.service.data.SelectionDao
+import com.github.kr328.clash.service.komari.Komari
+import com.github.kr328.clash.service.komari.KomariPatch
 import com.github.kr328.clash.service.remote.IClashManager
 import com.github.kr328.clash.service.remote.ILogObserver
 import com.github.kr328.clash.service.store.RoutingStore
@@ -18,7 +20,6 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.channels.ReceiveChannel
 import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.builtins.serializer
-import kotlinx.serialization.json.Json
 import java.util.*
 
 class ClashManager(private val context: Context) : IClashManager,
@@ -141,7 +142,7 @@ class ClashManager(private val context: Context) : IClashManager,
 
             Clash.querySecrets(context.importedDir.resolve(uuid.toString())) +
                     listOf(imported.source, imported.ageSecretKey.orEmpty())
-        }
+        } + Komari.shared.secrets()
 
         return RoutingJson.encodeToString(
             ListSerializer(String.serializer()),
@@ -156,13 +157,21 @@ class ClashManager(private val context: Context) : IClashManager,
     }
 
     override fun queryQuick(): String {
-        return Json.encodeToString(QuickNodes.serializer(), QuickSwitch.query(context))
+        return QuickSwitch.query(context).toJson()
     }
 
     override fun setQuickGroup(group: String) {
         store.setQuickGroup(store.activeProfile ?: return, group)
 
         context.sendNodeSelected()
+    }
+
+    override suspend fun queryKomari(refresh: Boolean): String {
+        return (if (refresh) Komari.shared.refresh() else Komari.shared.state()).toJson()
+    }
+
+    override suspend fun patchKomari(patch: String): String {
+        return Komari.shared.patch(KomariPatch.fromJson(patch)).toJson()
     }
 
     override fun patchOverride(slot: Clash.OverrideSlot, configuration: ConfigurationOverride) {

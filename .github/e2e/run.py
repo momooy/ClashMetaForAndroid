@@ -2,7 +2,8 @@
 test end to end. The app being routed is Android's own shell (com.android.shell):
 its connections are made with `nc`. Usage: run.py <apk> <package> [part [old apk]]:
 the parts start afresh, so they can run side by side. The part "upgrade" installs
-the old APK first and puts the new one over it."""
+the old APK first and puts the new one over it, and so does any other that begins
+with this word."""
 import calendar
 import json
 import re
@@ -14,7 +15,7 @@ import traceback
 from contextlib import contextmanager
 
 import phone
-from exits import LARGE, LARGE_SIZE, SILENT, Exit, Subscription, TsubasaExit
+from exits import LARGE, LARGE_SIZE, SILENT, Exit, Komari, Subscription, TsubasaExit, Wire
 from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
@@ -292,10 +293,58 @@ def wires(port):
     return len(re.findall(r"0202000A:%04X" % port, shell("cat /proc/net/udp")))
 
 
+def notification():
+    """The one that stays: its title and what is on its buttons."""
+    for _ in range(10):
+        time.sleep(1)
+        for record in records():
+            if "channel=clash_status_channel" in record and (m := re.search(r"android.title=String \((.*)\)", record)) and " · " in m[1]:
+                return {"title": m[1], "actions": re.findall(r'^\s*\[\d+\] "(.*)" -> ', record, re.M)}
+    return {"title": None, "actions": []}
+
+
+def notices():
+    """The titles of those about the servers."""
+    time.sleep(1)
+    return [m[1] for r in records() if "channel=server_traffic_channel" in r and (m := re.search(r"android.title=String \((.*)\)", r))]
+
+
+def records():
+    return [r for r in re.split(r"(?=NotificationRecord\()", shell("dumpsys notification --noredact").split("Archive")[0]) if f"pkg={PKG}" in r]
+
+
+def sleep_phone():
+    shell("input keyevent 223")
+    time.sleep(2)
+
+
+def wake_phone():
+    shell("input keyevent 224; wm dismiss-keyguard")
+
+
+def load():
+    """How often the app's processes have run, and for how long."""
+    turns = ticks = 0
+    for pid in shell(f"pidof {PKG}:background").split():
+        turns += sum(int(n) for n in re.findall(r"voluntary_ctxt_switches:\s+(\d+)", shell(f"cat /proc/{pid}/task/*/status")))
+        stat = shell(f"cat /proc/{pid}/stat").rsplit(")", 1)[1].split()
+        ticks += int(stat[11]) + int(stat[12])
+    return turns, ticks
+
+
+def quick(exit):
+    """How long after now the first connection has its answer, in seconds."""
+    started = time.time()
+    out = as_app("printf 'GET / HTTP/1.0\\r\\n\\r\\n' | timeout 15 nc -w 12 www.example.com 80 | head -c 60")
+    took = round(time.time() - started, 2)
+    print("the first connection took", took, repr(out[-40:]))
+    return took if f"EXIT={exit}" in out else None
+
+
 def main():
     vmiss, jp = Exit("VMISS", 1081), Exit("Taxi-JP-Reality", 1082)
     subscription = Subscription(8000)
-    subscription.text = NODES if PART == "nodes" else PROFILE
+    subscription.text = NODES if PART in ("nodes", "rest") else PROFILE
     # Another provider's: the same node goes by another name.
     second = Subscription(8001)
     second.text = PROFILE.replace("VMISS", "Tokyo")
@@ -305,7 +354,7 @@ def main():
         time.sleep(3)
         adb("wait-for-device")
         shell("cmd alarm set-timezone Asia/Taipei")
-        adb("install", "-r", "-g", OLD if PART == "upgrade" else APK, timeout=240)
+        adb("install", "-r", "-g", OLD if PART.startswith("upgrade") else APK, timeout=240)
         shell(f"appops set {PKG} ACTIVATE_VPN allow")
         shell(f"cmd locale set-app-locales {PKG} --locales zh-CN")
         shell("settings put global window_animation_scale 0; settings put global transition_animation_scale 0; settings put global animator_duration_scale 0")
@@ -325,7 +374,7 @@ def main():
     with section("start", needed=True):
         tap("点此启动")
         check("the VPN starts", wait_vpn(True), texts())
-        if PART != "nodes":
+        if PART not in ("nodes", "rest"):
             expect("nothing set: the subscription decides", "Taxi-JP-Reality")
 
     if PART in ("", "routing"):
@@ -950,7 +999,283 @@ def main():
             shown = texts()
             check("a day of the month opens", any("2027年1月31日" in t for t in shown), shown)
 
-    if PART == "upgrade":
+    if PART in ("", "quick"):
+        with section("the notification switches nodes"):
+            # Written anew each second it would never be still enough to be looked at.
+            open_main()
+            tap("运行中")
+            wait_vpn(False)
+            go("设置")
+            tap("应用")
+            tap("显示流量")
+            shot("app-settings")
+            shown = texts()
+            check("the new settings are there", "熄屏省电" in shown and "添加「切换节点」快捷开关" in shown, shown)
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+
+            told = notification()
+            check("it names the profile and the node", told["title"] == "e2e · Taxi-JP-Reality", told)
+            check("it has the others on its buttons", told["actions"] == ["Taxi-JP-Tsubasa", "VMISS"], told)
+
+            shell("input keyevent 3; cmd statusbar expand-notifications")
+            time.sleep(2)
+            if find("VMISS", 2) is None:  # folded up
+                at = need(re.compile("e2e · ")).at
+                shell("input swipe %d %d %d %d 400" % (*at, at[0], at[1] + 500))
+                time.sleep(1.5)
+            shot("notification")
+            tap("VMISS")
+            time.sleep(1)
+            shot("notification-switched")
+            shell("cmd statusbar collapse")
+            expect("a tap in the notification", "VMISS", ("tcp",))
+            told = notification()
+            check("it names the new node", told["title"] == "e2e · VMISS" and told["actions"] == ["Taxi-JP-Reality", "Taxi-JP-Tsubasa"], told)
+
+        with section("the tile switches nodes"):
+            tile = f"{PKG}/com.github.kr328.clash.NodeTileService"
+            shell(f"cmd statusbar add-tile {tile}")
+            time.sleep(2)
+            shell("cmd statusbar expand-settings")
+            time.sleep(3)
+            shot("tile")
+            check("the tile names the node", find("VMISS", 5) is not None or any("VMISS" in t for t in texts()), texts())
+            shell("cmd statusbar collapse")
+            # Over another app, which is there again after it.
+            shell("am start -W -a android.settings.SETTINGS")
+            time.sleep(1)
+            shell(f"cmd statusbar click-tile {tile}")
+            need("Taxi-JP-Reality")
+            shown = texts()
+            shot("picker-nodes")
+            check("it lists the nodes of the group", all(n in shown for n in ("PROXY", "VMISS", "Taxi-JP-Tsubasa", "Taxi-JP-Reality")), shown)
+            tap("Taxi-JP-Reality")
+            time.sleep(1.5)
+            top = shell("dumpsys activity activities | grep -m1 topResumedActivity")
+            check("the other app is in front again", "com.android.settings" in top, top)
+            expect("a node from the tile", "Taxi-JP-Reality", ("tcp",))
+            told = notification()
+            check("the notification goes along", told["title"] == "e2e · Taxi-JP-Reality", told)
+
+            shell(f"cmd statusbar click-tile {tile}")
+            tap("换一个策略组")
+            tap("GOOGLE")
+            time.sleep(1)
+            shot("picker-group")
+            tap("Taxi-JP-Reality")
+            time.sleep(1.5)
+            expect("a node in another group", "Taxi-JP-Reality", ("tcp",), "www.google.com")
+            told = notification()
+            check("that group is the one to switch from now on", "VMISS" in told["actions"], told)
+            shell(f"cmd statusbar click-tile {tile}")
+            tap("换一个策略组")
+            tap("PROXY")
+            tap("VMISS")
+            time.sleep(1.5)
+
+        with section("what is set for an app stays"):
+            set_app("Taxi-JP-Reality")
+            expect("the app has its own", "Taxi-JP-Reality", ("tcp",), "www.example.org")
+            choose_node(0)
+            shell(f"cmd statusbar click-tile {tile}")
+            tap("VMISS")
+            expect("and keeps it through a switch", "Taxi-JP-Reality", ("tcp",), "www.example.org")
+            set_app("按订阅规则")
+            expect("without it the switch counts", "VMISS", ("tcp",), "www.example.org")
+
+        with section("the choice is kept"):
+            shell(f"am force-stop {PKG}")
+            wait_vpn(False)
+            go("设置")
+            tap("应用")
+            tap("显示流量")
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+            expect("after a restart", "VMISS", ("tcp",))
+            told = notification()
+            check("the notification with the traffic has the same", told["title"] == "e2e · VMISS" and len(told["actions"]) == 2, told)
+            open_main()
+            tap("运行中")
+            wait_vpn(False)
+            time.sleep(1)
+            shell(f"cmd statusbar click-tile {tile}")
+            time.sleep(3)
+            top = shell("dumpsys activity activities | grep -m1 topResumedActivity")
+            check("without a VPN the tile opens nothing", "NodeSwitchActivity" not in top, top)
+            open_main()
+            tap("点此启动")
+            wait_vpn(True)
+
+    if PART in ("", "servers"):
+        with section("traffic of the servers"):
+            key = "kmr_e2e_nodes_read_key"
+            komari = Komari(25774, key)
+            go("VPS 流量")
+            shot("servers-empty")
+            check("nothing is asked before it is set up", not komari.asked, komari.asked)
+
+            def set_up(typed):
+                tap("地址")
+                time.sleep(1)
+                write("http://10.0.2.2:25774")
+                press(OK)
+                tap("仍用 http")
+                time.sleep(1)
+                write(typed)
+                shot("servers-key")
+                press(OK)
+                time.sleep(3)
+
+            set_up("wrong")
+            shown = texts()
+            shot("servers-refused")
+            check("a wrong key is told", any("不认这个密钥" in t for t in shown), shown)
+
+            tap("API 密钥")
+            time.sleep(1)
+            write(key)
+            press(OK)
+            time.sleep(3)
+            shown = texts()
+            shot("servers")
+            check("all three are there", all(n in shown for n in komari.nodes), shown)
+            check("with what they used, by Komari's own way to count", "85%" in shown and "20%" in shown, shown)
+            check("and the limits set there", any("上传加下载" in t for t in shown) and any("取较大的一项" in t for t in shown) and any("没有设上限" in t for t in shown), shown)
+            check("http is told", any("密钥没有加密" in t for t in shown), shown)
+            check("a key that only reads is no reason to warn", not any("权限比读取多" in t for t in shown), shown)
+            told = notices()
+            check("one is close to its limit, and that is told", told == ["vmiss-la 流量已用 85%"], told)
+            asked = set(komari.asked)
+            check("nothing but reading was asked", asked == {"GET /api/nodes", "POST /api/rpc2"}, asked)
+
+            komari.scopes.add("terminal:access")
+            tap("立即刷新")
+            time.sleep(3)
+            check("a key that can do more is told", any("权限比读取多" in t for t in texts()), texts())
+            komari.version = "1.6.2"
+            tap("立即刷新")
+            time.sleep(3)
+            shot("servers-warning")
+            check("so is one from before 1.7.0", any("什么都能做" in t for t in texts()), texts())
+            komari.version, komari.scopes = "1.7.0", {"nodes:read"}
+
+            tap("bench-box")
+            time.sleep(1)
+            write("3")
+            press(OK)
+            tap("上传加下载")
+            time.sleep(3)
+            shown = texts()
+            shot("servers-own-limit")
+            check("a limit of one's own", "100%" in shown, shown)
+            check("and it is told too", "bench-box 流量已用完" in notices(), notices())
+
+            # The screen comes on, longer than half an hour later.
+            komari.nodes["vmiss-la"][3] = 660
+            shell("input keyevent 3")
+            seen = len(komari.asked)
+            sleep_phone()
+            shell("settings put global auto_time 0")
+            shell(f"cmd alarm set-time {(int(shell('date +%s')) + 3000) * 1000}")
+            time.sleep(20)
+            check("nothing is asked with the screen off", len(komari.asked) == seen, komari.asked[seen:])
+            wake_phone()
+            time.sleep(6)
+            check("it looks by itself", len(komari.asked) > seen, komari.asked[seen:])
+            check("the next level is told", "vmiss-la 流量已用 96%" in notices(), notices())
+            seen = len(komari.asked)
+            sleep_phone()
+            wake_phone()
+            time.sleep(4)
+            check("not again right after", len(komari.asked) == seen, komari.asked[seen:])
+            shell("cmd statusbar expand-notifications")
+            time.sleep(2)
+            shot("servers-notice")
+            shell("cmd statusbar collapse")
+
+            kept = shell(f"ls -l {DATA}/no_backup/komari.json")
+            check("its file is the app's alone", kept.startswith("-rw-------"), kept)
+            check("the key is nowhere else", shell(f"grep -rl {key} {DATA}").split() == [f"{DATA}/no_backup/komari.json"], shell(f"grep -rl {key} {DATA}"))
+            log = adb("logcat", "-d").decode(errors="replace")
+            check("nor in the log", key not in log)
+
+            go("VPS 流量")
+            if find("删除这个 Komari", 2) is None:
+                shell("input swipe 500 1500 500 500 300")
+            tap("删除这个 Komari")
+            tap("删除")
+            time.sleep(2)
+            check("deleted, the file is gone", "No such file" in shell(f"ls {DATA}/no_backup/komari.json 2>&1"))
+            check("and so are the notifications", not notices(), notices())
+
+    if PART == "rest":
+        wire = Wire(15300, 15310)
+        exit_a = TsubasaExit(JP, 15310, "e2e-tunnel-password-a")
+        exit_a.start()
+
+        def busy(seconds):
+            """What the app does in that time: datagrams, turns of its threads and ticks of the processor."""
+            before = wire.count, *load()
+            time.sleep(seconds)
+            return [round((b - a) / seconds, 2) for a, b in zip(before, (wire.count, *load()))]
+
+        with section("the screen goes off"):
+            shell("dumpsys battery unplug")
+            expect("the tunnel carries", JP, ("tcp",))
+            linger("www.example.net", 81)
+            shell("input keyevent 3")
+            time.sleep(5)
+            on = busy(20)
+            sleep_phone()
+            time.sleep(15)
+            off = busy(70)
+            print("per second: datagrams, turns, ticks. On:", on, "off:", off)
+            check("far fewer datagrams", off[0] < on[0] / 8, (on, off))
+            check("far fewer turns", off[1] < on[1] / 3, (on, off))
+            check("the tunnel is still there", wires(15300) > 0, wires(15300))
+            expect("it still carries with the screen off", JP, ("tcp",))
+
+        with section("the screen comes on"):
+            time.sleep(20)
+            wake_phone()
+            took = quick(JP)
+            check("at once", took is not None and took < 2, took)
+
+            sleep_phone()
+            time.sleep(10)
+            wire.forget()
+            time.sleep(5)
+            wake_phone()
+            took = quick(JP)
+            check("also when the router forgot the phone", took is not None and took < 4, took)
+
+            sleep_phone()
+            time.sleep(10)
+            exit_a.stop()
+            exit_a.start()
+            time.sleep(5)
+            wake_phone()
+            took = quick(JP)
+            check("and when the exit began anew", took is not None and took < 6, took)
+
+        with section("the switch"):
+            go("设置")
+            tap("应用")
+            tap("熄屏省电")
+            shot("rest-off")
+            expect("the tunnel carries", JP, ("tcp",))
+            shell("input keyevent 3")
+            sleep_phone()
+            time.sleep(10)
+            kept = busy(20)
+            print("per second, switched off:", kept)
+            check("switched off, it goes on as with the screen on", kept[0] > on[0] / 2, (on, kept))
+            wake_phone()
+
+    if PART.startswith("upgrade"):
         with section("upgrade", needed=True):
             set_app("VMISS")
             open_main()
@@ -985,6 +1310,9 @@ def main():
                     "access control": sorted(re.findall(re.escape(other) + "|DenySelected", shell(f"cat {DATA}/shared_prefs/service.xml"))),
                 }
 
+            large()
+            time.sleep(17)  # it writes the usage down every 15 seconds
+            counted = usage()
             before = kept()
             check("before: all of it is there", all(before.values()) and len(before["access control"]) == 2, before)
             # Android takes it only with the signature of the old one.
@@ -1001,13 +1329,20 @@ def main():
             check("the VPN starts", wait_vpn(True), texts())
             expect("after: the app", "VMISS", ("tcp",), "www.example.org")
             expect("after: the site", "Taxi-JP-Reality", ("tcp",))
+            told = notification()
+            check("the notification has the nodes", told["title"].startswith("e2e · ") and "VMISS" in told["actions"], told)
             go("流量统计")
             time.sleep(3)
-            check("the new page is there", any("走节点" in t for t in texts()), texts())
+            check("the traffic from before is still counted", all(usage().get(k, (0, 0))[1] >= v[1] for k, v in counted.items()) and counted, (counted, usage()))
+            back()
+            go("VPS 流量")
+            check("the new page is there", find("地址") is not None, texts())
             back()
             go("设置")
-            tap("备份和恢复")
-            check("so is the new setting", find("自动备份") is not None, texts())
+            tap("应用")
+            row = need("熄屏省电")
+            switches = [n for n in phone.screen() if n.checked and abs(n.at[1] - row.at[1]) < 150]
+            check("so is the new setting, and it is on", bool(switches), texts())
             open_main()
             tap("应用分流")
             tap("查找")

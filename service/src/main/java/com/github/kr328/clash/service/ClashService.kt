@@ -37,6 +37,7 @@ class ClashService : BaseService() {
         install(TimeZoneModule(self))
         install(SuspendModule(self))
         install(UsageModule(self))
+        install(KomariModule(self))
 
         try {
             while (isActive) {

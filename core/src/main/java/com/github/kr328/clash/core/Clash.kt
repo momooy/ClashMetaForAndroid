@@ -127,7 +127,7 @@ object Clash {
 
     /** What can be switched in [wanted], or in the group most traffic goes by when there is none of that name. */
     fun queryQuick(wanted: String): QuickNodes {
-        return Json.Default.decodeFromString(QuickNodes.serializer(), Bridge.nativeQueryQuick(wanted))
+        return QuickNodes.fromJson(Bridge.nativeQueryQuick(wanted))
     }
 
     fun healthCheck(name: String): CompletableDeferred<Unit> {

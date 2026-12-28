@@ -77,6 +77,8 @@ class MainActivity : BaseActivity<MainDesign>() {
                             startActivity(ConnectionsActivity::class.intent)
                         MainDesign.Request.OpenUsage ->
                             startActivity(UsageActivity::class.intent)
+                        MainDesign.Request.OpenServerTraffic ->
+                            startActivity(ServerTrafficActivity::class.intent)
                         MainDesign.Request.OpenProviders ->
                             startActivity(ProvidersActivity::class.intent)
                         MainDesign.Request.OpenLogs -> {
