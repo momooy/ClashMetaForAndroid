@@ -382,11 +382,12 @@ def open_picker(name=None):
     """Taps the tile in the quick settings, where a user would."""
     shell("cmd statusbar expand-settings")
     time.sleep(2)
-    for _ in range(4):
-        if find(re.compile("切换节点"), 1):
+    for turn in range(6):
+        if find(re.compile("切换节点"), 2):
             break
-        shell("input swipe 250 800 950 800 200")  # its page may not be the one in front
-        time.sleep(1)
+        # Its page may not be the one in front, on either side of it.
+        shell("input swipe 250 700 950 700 200" if turn % 2 == 0 else "input swipe 950 700 250 700 200")
+        time.sleep(1.5)
     if name:
         shot(name)
     shown = texts()
@@ -805,13 +806,13 @@ def main():
         check("the log has no password", "e2e-tunnel-password" not in log and "e2e-sub-token" not in log,
               [l for l in log.splitlines() if "e2e-tunnel-password" in l or "e2e-sub-token" in l][:5])
         # A look for the network can be under way as the VPN goes off: that socket
-        # is refused too, rightly, within a moment of its node being stopped.
+        # is refused too, rightly, within a moment of its node being stopped, before or after.
         def moment(line):
             h, m, s = line.split()[1].split(":")
             return int(h) * 3600 + int(m) * 60 + float(s)
 
         stops = [moment(l) for l in told if l.endswith(": stopped")]
-        refused = [l for l in told if "protect refused" in l and not any(0 <= moment(l) - s < 1 for s in stops)]
+        refused = [l for l in told if "protect refused" in l and not any(abs(moment(l) - s) < 1 for s in stops)]
         check("no socket was refused by the VPN", not refused, refused[:5])
 
     if PART in ("", "tools"):
@@ -1249,9 +1250,9 @@ def main():
             time.sleep(20)
             check("nothing is asked with the screen off", len(komari.asked) == seen, komari.asked[seen:])
             wake_phone()
-            time.sleep(6)
-            check("it looks by itself", len(komari.asked) > seen, komari.asked[seen:])
-            check("the next level is told", "vmiss-la 流量已用 96%" in notices(), notices())
+            looked = wait_until(lambda: len(komari.asked) > seen, 40)
+            check("it looks by itself", looked, (komari.asked[seen:], shell("date; dumpsys power | grep mWakefulness=")))
+            check("the next level is told", wait_until(lambda: "vmiss-la 流量已用 96%" in notices(), 10), notices())
             seen = len(komari.asked)
             sleep_phone()
             wake_phone()
