@@ -112,16 +112,16 @@ class KomariTest {
 
         val (first, second, third) = report.servers
 
-        assertEquals(KomariLimit(1024 * gb, LimitType.Sum), first.limit)
+        assertEquals(KomariLimit(1024 * gb), first.limit)
         assertEquals(900 * gb, first.used)
         assertEquals(878L, first.permille)
         assertEquals(31L * 24 * 3600 * 1000, first.cycleEnd - first.cycleStart)
         assertEquals(123, first.reportedAt % 1000)
         assertTrue(first.online && first.reported)
 
-        // No limit, and the larger of the two as Komari does by default.
+        // Up and down together, also where Komari would take the larger of the two.
         assertNull(second.limit)
-        assertEquals(7L, second.used)
+        assertEquals(12L, second.used)
         assertEquals(0L, second.reportedAt)
         assertEquals(0L, second.cycleStart)
 
@@ -130,6 +130,24 @@ class KomariTest {
 
         // Nothing was asked that is not needed for this.
         assertEquals(setOf("GET /api/nodes", "POST /api/rpc2"), komari.asked.toSet())
+    }
+
+    @Test
+    fun countsBothWays() = Fake().use { komari ->
+        komari.status = """{"a":{"net_total_up":322122547200,"net_total_down":536870912000,"online":true}}"""
+
+        // However it is set to count there.
+        listOf("sum", "max", "min", "up", "down", "").forEach { type ->
+            komari.nodes = """[{"uuid":"a","name":"First","traffic_limit":1073741824000,"traffic_limit_type":"$type"}]"""
+
+            val server = KomariClient(komari.url, "right").look().servers.single()
+
+            assertEquals(type, 800 * gb, server.used)
+            assertEquals(type, 800L, server.permille)
+        }
+
+        // What an earlier version of the app wrote down still reads.
+        assertEquals(KomariLimit(5), KomariJson.decodeFromString(KomariLimit.serializer(), """{"bytes":5,"type":"Max"}"""))
     }
 
     @Test
@@ -191,7 +209,7 @@ class KomariTest {
     }
 
     private fun server(used: Long, cycle: Long = 1, limit: Long = 1000) =
-        KomariServer("a", "First", reported = true, up = used, komariLimit = KomariLimit(limit, LimitType.Up), cycleStart = cycle)
+        KomariServer("a", "First", reported = true, up = used, komariLimit = KomariLimit(limit), cycleStart = cycle)
 
     @Test
     fun warnsOnceForEachLevel() {
@@ -268,7 +286,7 @@ class KomariTest {
 
         // An own limit comes before Komari's, over the next look too.
         shown.clear()
-        state = komari.patch(KomariPatch(limitOf = "a", limit = KomariLimit(900, LimitType.Up)))
+        state = komari.patch(KomariPatch(limitOf = "a", limit = KomariLimit(900)))
         assertEquals(944L, state.servers.single().permille)
         assertEquals(listOf("+First 944"), shown)
         assertEquals(944L, komari.refresh().servers.single().permille)

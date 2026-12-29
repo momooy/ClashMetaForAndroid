@@ -32,8 +32,7 @@ object KomariParser {
                     reportedAt = timeOf(now?.text("time")),
                     up = now?.long("net_total_up") ?: 0,
                     down = now?.long("net_total_down") ?: 0,
-                    komariLimit = node.long("traffic_limit").takeIf { it > 0 }
-                        ?.let { KomariLimit(it, LimitType.of(node.text("traffic_limit_type"))) },
+                    komariLimit = node.long("traffic_limit").takeIf { it > 0 }?.let(::KomariLimit),
                     cycleStart = if (counted) timeOf(now?.text("traffic_cycle_start")) else 0,
                     cycleEnd = if (counted) timeOf(now?.text("traffic_cycle_end")) else 0,
                 )

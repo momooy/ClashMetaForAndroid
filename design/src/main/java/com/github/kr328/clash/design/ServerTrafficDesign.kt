@@ -107,23 +107,6 @@ class ServerTrafficDesign(context: Context) : Design<ServerTrafficDesign.Request
         now, null,
     ) { text -> text.isBlank() || text.trim().toDoubleOrNull()?.let { it > 0 && it < 1e9 } == true }
 
-    suspend fun requestChoice(title: String, names: List<String>, now: Int): Int? = withContext(Dispatchers.Main) {
-        suspendCancellableCoroutine { ctx ->
-            val dialog = MaterialAlertDialogBuilder(context)
-                .setTitle(title)
-                .setSingleChoiceItems(names.toTypedArray(), now) { dialog, index ->
-                    if (!ctx.isCompleted) ctx.resume(index)
-                    dialog.dismiss()
-                }
-                .setNegativeButton(R.string.cancel) { _, _ -> }
-                .setOnDismissListener { if (!ctx.isCompleted) ctx.resume(null) }
-                .create()
-
-            ctx.invokeOnCancellation { dialog.dismiss() }
-            dialog.show()
-        }
-    }
-
     /** [variation] of the text, or null for a number. */
     private suspend fun requestText(
         title: String,

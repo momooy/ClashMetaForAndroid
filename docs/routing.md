@@ -123,8 +123,8 @@ DNS 不改动。TCP 连接把域名交给出口节点解析（`TestNamesAreResol
 
 主页的「VPS 流量」，从用户自己的 [Komari](https://github.com/komari-monitor/komari) 读每台 VPS 的用量和上限，快用完时发通知。代码在 `service/komari/`。
 
-- 只读三样：`GET /api/nodes`（名称、上限、算法）、`POST /api/rpc2` 的 `common:getNodesLatestStatus`（用量、周期）和 `common:getMe`、`common:getVersion`（密钥对不对、版本）。需要 Komari 1.1.0 以上。
-- 用量按 Komari 设的算法算（和、较大、较小、上传、下载）。在 app 里给某一台另设上限，只影响这里的提醒。
+- 只读三样：`GET /api/nodes`（名称、上限）、`POST /api/rpc2` 的 `common:getNodesLatestStatus`（用量、周期）和 `common:getMe`、`common:getVersion`（密钥对不对、版本）。需要 Komari 1.1.0 以上。
+- 用量一律按双向累计（上传加下载）算，不管 Komari 里设的是哪种算法；Komari 网页自己的百分比和提醒仍按它的设置。在 app 里给某一台另设上限，只影响这里的提醒。
 - Komari 1.7.0 起可以由服务端按周期计数，页面会写明起止日期；否则是 VPS 上的探针自己累计。
 - Clash 运行并且亮屏时每半小时看一次，熄屏时不看，打开页面时也看。到提醒线（默认 80%）、95% 和 100% 各提醒一次，新周期重新开始。
 - **密钥：** 1.7.0 起用只有 `nodes:read` 的密钥。更早的版本里，密钥等于管理员，能在 VPS 上执行命令，页面会提醒。app 还会试两个不改变任何东西的请求（`admin:getLastRunVersion`、`admin:terminalList`），有一个能通过就提醒权限过大；写入类的权限没法这样试出来。

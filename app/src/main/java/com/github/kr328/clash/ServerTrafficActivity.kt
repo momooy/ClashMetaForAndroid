@@ -96,14 +96,7 @@ class ServerTrafficActivity : BaseActivity<ServerTrafficDesign>() {
 
         if (limit.isBlank()) return patch(KomariPatch(limitOf = server.id))
 
-        val types = LimitType.entries
-        val type = requestChoice(
-            getString(R.string.server_traffic_type),
-            types.map(::nameOf),
-            types.indexOf(server.limit?.type ?: LimitType.Sum)
-        ) ?: return
-
-        patch(KomariPatch(limitOf = server.id, limit = KomariLimit((limit.trim().toDouble() * GB).toLong(), types[type])))
+        patch(KomariPatch(limitOf = server.id, limit = KomariLimit((limit.trim().toDouble() * GB).toLong())))
     }
 
     private suspend fun ServerTrafficDesign.refresh() {
@@ -154,7 +147,7 @@ class ServerTrafficActivity : BaseActivity<ServerTrafficDesign>() {
                     if (limit == null) add(getString(R.string.server_traffic_no_limit)) else add(
                         getString(
                             R.string.format_server_traffic_used,
-                            server.used.toBytesString(), limit.bytes.toBytesString(), nameOf(limit.type)
+                            server.used.toBytesString(), limit.bytes.toBytesString()
                         )
                     )
                     add(
@@ -196,16 +189,6 @@ class ServerTrafficActivity : BaseActivity<ServerTrafficDesign>() {
         }
         if (state.clearText && state.hasKey) add(getString(R.string.komari_clear_text_now))
     }.joinToString("\n").ifEmpty { null }
-
-    private fun nameOf(type: LimitType): String = getString(
-        when (type) {
-            LimitType.Sum -> R.string.server_traffic_sum
-            LimitType.Max -> R.string.server_traffic_max
-            LimitType.Min -> R.string.server_traffic_min
-            LimitType.Up -> R.string.server_traffic_up
-            LimitType.Down -> R.string.server_traffic_down
-        }
-    )
 
     private fun date(time: Long, skeleton: String = "MMMd"): String {
         val locale = resources.configuration.preferredLocale

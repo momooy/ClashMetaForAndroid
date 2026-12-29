@@ -8,26 +8,8 @@ val KomariJson = Json {
     encodeDefaults = true
 }
 
-/** How Komari counts up against a limit (traffic_limit_type). */
-enum class LimitType(val key: String) {
-    Sum("sum"), Max("max"), Min("min"), Up("up"), Down("down");
-
-    fun used(up: Long, down: Long): Long = when (this) {
-        Sum -> up + down
-        Max -> maxOf(up, down)
-        Min -> minOf(up, down)
-        Up -> up
-        Down -> down
-    }
-
-    companion object {
-        /** Komari takes the larger of the two when nothing else is set. */
-        fun of(key: String?): LimitType = entries.firstOrNull { it.key.equals(key?.trim(), true) } ?: Max
-    }
-}
-
 @Serializable
-data class KomariLimit(val bytes: Long, val type: LimitType)
+data class KomariLimit(val bytes: Long)
 
 /** One server as Komari has it. Times are in milliseconds, 0 when not known. */
 @Serializable
@@ -51,8 +33,9 @@ data class KomariServer(
     val limit: KomariLimit?
         get() = (ownLimit ?: komariLimit)?.takeIf { it.bytes > 0 }
 
+    /** Up and down together, whichever of them is set to count in Komari: so the user wants it. */
     val used: Long
-        get() = (limit?.type ?: komariLimit?.type ?: LimitType.Max).used(up, down)
+        get() = up + down
 
     /** Of a thousand, null without a limit or figures. */
     val permille: Long?

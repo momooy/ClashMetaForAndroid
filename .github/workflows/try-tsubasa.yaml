@@ -30,8 +30,8 @@ permissions:
 env:
   # The builds that may be on the owner's phone: the last one they were given, and
   # the last before this one. GitHub keeps an APK for 30 days: name later runs then.
-  UPGRADE_FROM: "51525972141"
-  UPGRADE_FROM_LATEST: "51550916496"
+  UPGRADE_FROM: "51550916496"
+  UPGRADE_FROM_LATEST: "52336965237"
 
 jobs:
   Try:
