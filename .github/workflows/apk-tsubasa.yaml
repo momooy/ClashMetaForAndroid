@@ -1,0 +1,47 @@
+name: APK (Tsubasa)
+
+# Offers the arm64 APK of an earlier build as it is, not in a ZIP, for the phone.
+# Later builds do so themselves. It runs when this file changes.
+
+on:
+  push:
+    branches:
+      - feature/tsubasa-proxy
+    paths:
+      - .github/workflows/apk-tsubasa.yaml
+
+permissions:
+  contents: read
+  actions: read
+
+env:
+  RUN: "52336965237"
+  SHA256: bbc7d48f114ee85abcd5db67379b59b3d42db9f18e5c364038805dcff60d7dd3
+  CERTIFICATE: affcf649db86c783a5656d3fd2fd6f0618144e727503ef97e10f148f9827eb00
+
+jobs:
+  APK:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: cmfa-tsubasa-arm64-v8a
+          path: apk
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+
+      - name: Check the APK
+        shell: bash
+        run: |
+          cd apk
+          ls -l
+          echo "$SHA256  $(ls *.apk)" | sha256sum -c
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" verify --print-certs *.apk | grep "SHA-256" | grep -q "$CERTIFICATE"
+          echo "signed with the same key"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: apk/*.apk
+          archive: false
+          retention-days: 30

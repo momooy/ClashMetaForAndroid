@@ -14,7 +14,7 @@ on:
     paths-ignore:
       - .github/e2e/**
       - .github/workflows/try-tsubasa.yaml
-      - .github/workflows/release-tsubasa.yaml
+      - .github/workflows/apk-tsubasa.yaml
       - docs/**
   workflow_dispatch:
 
@@ -197,6 +197,14 @@ jobs:
         with:
           name: cmfa-tsubasa-arm64-v8a
           path: app/build/outputs/apk/alpha/release/*-arm64-v8a-*.apk
+          retention-days: 30
+
+      # The same without a ZIP around it, to install straight from the browser.
+      - name: Upload APK (for the phone)
+        uses: actions/upload-artifact@v7
+        with:
+          path: app/build/outputs/apk/alpha/release/*-arm64-v8a-*.apk
+          archive: false
           retention-days: 30
 
       - name: Upload APK (universal)
