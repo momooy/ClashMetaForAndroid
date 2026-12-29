@@ -125,7 +125,7 @@ func TestReadRefuses(t *testing.T) {
 		"settings not TOML":     {change(`look-name = "example.com"`, "hunter2-line"), []string{"node 2 (", "config", "line"}},
 		"an open quote":         {change(`look-name = "example.com"`, `look-name = "hunter2-open`), []string{"node 2 (", "config", "line"}},
 		"an unknown setting":    {change(`look-name = "example.com"`, `lok-name = "example.com"`), []string{"node 2 (", "config", "lok-name"}},
-		"a look with no name":   {change(`look-name = "example.com"`, ""), []string{"node 2 (", "config", "look-name"}},
+		"an unknown look":       {change(`look = "quic"`, `look = "ssh"`), []string{"node 2 (", "config", "look"}},
 		"socks-listen":          {change(`look-name = "example.com"`, `socks-listen = "0.0.0.0:1"`), []string{"node 2 (", "config", "socks-listen"}},
 		"nodes in the settings": {change(`look-name = "example.com"`, `nodes = ["tsubasa://hunter2-n@192.0.2.1:1#x"]`), []string{"node 2 (", "server is given twice"}},
 		"a password twice":      {change(`look-name = "example.com"`, `password = "hunter2-e"`), []string{"node 2 (", "config", "password"}},

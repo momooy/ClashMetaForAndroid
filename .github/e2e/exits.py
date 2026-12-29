@@ -125,9 +125,11 @@ class Handler(socketserver.BaseRequestHandler):
 class TsubasaExit:
     """An exit that speaks the tsubasa protocol (tsubasa-exit), a process of its own."""
 
+    binary = "./tsubasa-exit-bin"
+
     def __init__(self, name, port, password, look=""):
         self.port, self.seen, self.process = port, [], None
-        self.command = ["./tsubasa-exit-bin", "-name", name, "-listen", f"0.0.0.0:{port}", "-password", password, "-look", look]
+        self.command = [self.binary, "-name", name, "-listen", f"0.0.0.0:{port}", "-password", password, "-look", look]
 
     def start(self):
         self.process = subprocess.Popen(self.command, stdout=subprocess.PIPE, text=True)

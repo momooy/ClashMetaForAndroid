@@ -1,7 +1,7 @@
 name: Build (Tsubasa)
 
 # The Clash Meta client with tsubasa (yamabiko's proxy mode in the core, see
-# core/src/main/golang/native/tsubasa). yamabiko needs Go 1.27.3 or later,
+# core/src/main/golang/native/tsubasa). yamabiko needs Go 1.27.5 or later,
 # so this build uses Go 1.27 where upstream's uses 1.26.
 #
 # The APK is for the owner's own noncommercial use: yamabiko and tsubasa are
@@ -11,6 +11,7 @@ on:
   push:
     branches:
       - feature/tsubasa-proxy
+      - feature/tsubasa-313
     paths-ignore:
       - .github/e2e/**
       - .github/workflows/try-tsubasa.yaml

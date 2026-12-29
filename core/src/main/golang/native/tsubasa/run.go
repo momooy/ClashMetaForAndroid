@@ -23,9 +23,8 @@ import (
 // makes it, and it is closed idleSeconds after the last one ended. Of several
 // nodes only those in use cost the battery anything. A tunnel that is up opens
 // a socket every second to see which network it leaves by, and asks its exit
-// every keepalive, whether or not anything goes through it; and with error
-// correction it looks every 25 ms for something to send. With the screen off it
-// does none of that (SetResting).
+// every keepalive, whether or not anything goes through it. With the screen off
+// it does that once in most of a minute (SetResting).
 const idleSeconds = 60
 
 // protector gives a socket to VpnService.protect, through the same hook the

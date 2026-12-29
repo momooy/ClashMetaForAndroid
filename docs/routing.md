@@ -202,7 +202,7 @@ go test -tags foss,with_gvisor,cmfa cfa/native/routing cfa/native/tunnel cfa/nat
 ./gradlew core:testAlphaReleaseUnitTest service:testAlphaReleaseUnitTest app:testAlphaReleaseUnitTest
 ```
 
-每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 和 `upgrade-latest` 先装手机上可能有的那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM` 和 `UPGRADE_FROM_LATEST`），再覆盖安装新的；`rest` 测熄屏和亮屏，`quick` 测通知和磁贴，`servers` 用一个假的 Komari 测 VPS 流量，`tailnet` 用测试服务器测 Tailscale 登录（真的 Tailscale 帐号没有测）；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
+每次编译后，还会在安卓模拟器上按用户的操作走一遍（`.github/e2e/run.py`）。只改这个测试时不重新编译，直接拿上一次的 APK 来测。其中 `upgrade` 和 `upgrade-latest` 先装手机上可能有的那一版（`try-tsubasa.yaml` 的 `UPGRADE_FROM` 和 `UPGRADE_FROM_LATEST`），再覆盖安装新的；`rest` 测熄屏和亮屏，`nodes` 测两个 tsubasa 节点，这两组还各有一个连 310.30 服务器的（`nodes-310`、`rest-310`），`quick` 测通知和磁贴，`servers` 用一个假的 Komari 测 VPS 流量，`tailnet` 用测试服务器测 Tailscale 登录（真的 Tailscale 帐号没有测）；GitHub 只保留 APK 30 天，过期后把它改成较新的一次编译。
 
 ## 以后维护
 

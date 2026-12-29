@@ -1,16 +1,16 @@
 module cfa
 
-go 1.27.3
+go 1.27.5
 
 require (
-	github.com/AFK-in-RL/yamabiko v0.0.0-20261224080148-e52c0ef77b48
+	github.com/AFK-in-RL/yamabiko v0.0.0-20261229014150-d630c2496e2f
 	github.com/dlclark/regexp2 v1.12.0
 	github.com/metacubex/mihomo v1.7.0
 	golang.org/x/sync v0.24.0
 )
 
 require (
-	github.com/AFK-in-RL/tsubasa v1.310.30 // indirect
+	github.com/AFK-in-RL/tsubasa v1.313.43 // indirect
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect
 	github.com/Yawning/aez v0.0.0-20211027044916-e49e68abd344 // indirect
 	github.com/ajg/form v1.7.1 // indirect
@@ -149,4 +149,4 @@ replace github.com/metacubex/mihomo => ../../foss/golang/clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261224080148-e52c0ef77b48
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261229014150-d630c2496e2f

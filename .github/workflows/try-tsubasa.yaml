@@ -6,7 +6,8 @@ name: Try (Tsubasa)
 # owner's phone. "rest" is about the screen going off and on, "quick" about the
 # notification and the tile, "servers" about Komari, with a made-up one, "tailnet" about
 # a tailscale node that needs a login. "nodes" has two tsubasa nodes in one
-# subscription, with exits that speak the protocol (.github/e2e/tsubasa-exit).
+# subscription, with exits that speak the protocol (.github/e2e/tsubasa-exit);
+# "nodes-310" and "rest-310" are the same with exits of tsubasa 310.30.
 # It runs after each build, and on the last build when only the test changes.
 
 on:
@@ -19,6 +20,7 @@ on:
   push:
     branches:
       - feature/tsubasa-proxy
+      - feature/tsubasa-313
     paths:
       - .github/e2e/**
       - .github/workflows/try-tsubasa.yaml
@@ -40,7 +42,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        part: [routing, copying, keeping, tools, usage, upgrade, upgrade-latest, nodes, quick, servers, tailnet, rest]
+        part: [routing, copying, keeping, tools, usage, upgrade, upgrade-latest, nodes, nodes-310, quick, servers, tailnet, rest, rest-310]
     steps:
       - uses: actions/checkout@v6
         with:
@@ -76,15 +78,17 @@ jobs:
           github-token: ${{ github.token }}
 
       - uses: actions/setup-go@4a3601121dd01d1626a1e23e37211e3254c1c06c
-        if: contains(fromJSON('["nodes", "rest", "tailnet", "upgrade-latest"]'), matrix.part)
+        if: contains(fromJSON('["nodes", "nodes-310", "rest", "rest-310", "tailnet", "upgrade-latest"]'), matrix.part)
         with:
           go-version: '1.27'
           cache: false
 
       - name: The tsubasa exits
-        if: matrix.part == 'nodes' || matrix.part == 'rest'
+        if: startsWith(matrix.part, 'nodes') || startsWith(matrix.part, 'rest')
         run: |
-          (cd .github/e2e/tsubasa-exit && go build -o ../../../tsubasa-exit-bin .)
+          cd .github/e2e/tsubasa-exit
+          go build -o ../../../tsubasa-exit-bin .
+          go build -modfile=go310.mod -o ../../../tsubasa-exit-310-bin .
           # One of them is on 443, as the real one.
           sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
 

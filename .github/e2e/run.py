@@ -20,6 +20,9 @@ from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, w
 
 APK, PKG = sys.argv[1:3]
 PART = sys.argv[3] if len(sys.argv) > 3 else ""
+# "nodes-310" and "rest-310" are the same with exits of 310.30, as a VPS has until it is upgraded.
+TsubasaExit.binary = "./tsubasa-exit-310-bin" if PART.endswith("-310") else "./tsubasa-exit-bin"
+PART = PART.removesuffix("-310")
 OLD = sys.argv[4] if len(sys.argv) > 4 else ""
 DATA = f"/data/data/{PKG}"
 
@@ -1300,7 +1303,10 @@ def main():
             off = busy(70)
             print("per second: datagrams, turns, ticks. On:", on, "off:", off)
             check("fewer datagrams", off[0] < on[0] / 2, (on, off))
-            check("far fewer turns", off[1] < on[1] / 3, (on, off))
+            # tsubasa 310 made some 300 a second with the screen on and 17 with it off. 313 waits
+            # to be woken where that looked by the clock.
+            check("hardly a turn with the screen off", off[1] < min(25, on[1]), (on, off))
+            check("few with it on", on[1] < 150, (on, off))
             check("the tunnel is still there", wires(15300) > 0, wires(15300))
             expect("it still carries with the screen off", JP, ("tcp",))
 

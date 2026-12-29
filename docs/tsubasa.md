@@ -2,7 +2,9 @@
 
 This build runs [yamabiko](https://github.com/momooy/yamabiko)'s proxy mode
 inside the core, so a profile can send what its rules choose over the tsubasa
-protocol to a `tsubasa-tun -streams` exit.
+protocol to a `tsubasa-tun -streams` exit. It has tsubasa 313.43 in it, which
+works with any exit of 310, 312 or 313; what 313 has over 310 in speed needs
+both ends.
 
 ## The server
 
@@ -10,8 +12,9 @@ On a Linux VPS, as root:
 
     curl -fsSL https://raw.githubusercontent.com/momooy/tsubasa/feature/android-quickstart/deploy/install-server.sh | sudo bash
 
-It prints the profile for the phone and keeps it in
-`/etc/tsubasa/phone-profile.yaml`.
+It installs 313.43, prints the profile for the phone and keeps it in
+`/etc/tsubasa/phone-profile.yaml`. Run again on a server that has an older one,
+it puts the new one in its place and keeps the password and the port.
 
 ## The profile
 
@@ -26,7 +29,6 @@ tsubasa:
   config: |                     # more yamabiko settings, as TOML; must match the exit
     [obfs]
     enabled = true
-    prefix = "tls"
     [fec]
     enabled = true
 
@@ -39,6 +41,10 @@ rules:
   - GEOIP,LAN,DIRECT,no-resolve
   - MATCH,PROXY
 ```
+
+A profile from before 313 may have `prefix = "tls"` under `[obfs]`. It still
+works, but each packet then begins as a TLS record does, by which one rule
+finds them all: take the line out. Servers of 310 and of 313 both do without.
 
 ### Several nodes
 
@@ -55,7 +61,6 @@ tsubasa-nodes:
     config: |
       [obfs]
       enabled = true
-      prefix = "tls"
   - name: jp-quic
     server: "203.0.113.7:443"
     password: "the other tunnel's password"
@@ -91,7 +96,7 @@ the node (one handshake, a round trip or two to the exit) and closed a minute
 after the last one has ended. A node that is not chosen costs nothing. A
 tunnel that is up opens a socket every second, to notice a change of network,
 and sends a question every 15 seconds or so (`keepalive`), also with nothing to
-carry, while the screen is on.
+carry, while the screen is on. Else it waits to be woken by what there is to do.
 
 - Several nodes in use at once each have their tunnel.
 - The delay test uses every node it tests, and so has each tunnel up for a
@@ -103,18 +108,18 @@ carry, while the screen is on.
 
 ### With the screen off
 
-A tunnel that is up does a lot by the clock: the error correction looks every
-25 ms, other parts every second, and the exit is asked every 15 seconds. With
-the screen off, and "Save power with the screen off" on (Settings, App), a
-tunnel that has nothing to carry does all of that in one go about every 55
-seconds. That is often enough for the port that a home router or a mobile
-network keeps open for UDP in most cases, and the exit notices nothing. What is
-sent or arrives in between is carried as always.
+With the screen off, and "Save power with the screen off" on (Settings, App), a
+tunnel that has nothing to carry does those two in one go about every 50
+seconds, and nothing else. That is often enough for the port that a home router
+or a mobile network keeps open for UDP in most cases, and the exit notices
+nothing. What is sent or arrives in between is carried as always.
 
 When the screen comes on, and on each change of the phone's networks, the
 exit is asked at once whether it still knows the tunnel. Without an answer the
 tunnel is made anew, in a round trip or two, and does not wait for the failure
-to be noticed. The exit needs no change for this.
+to be noticed. The exit needs no change for this. One of 313.05 or later keeps
+the tunnel of a phone that slept for longer than two minutes, and what was open
+in it, for up to a day; one of 310 lets it go, and what was open is opened again.
 
 A phone in deep sleep stops the clocks of all apps, so the pause can be longer
 than 55 seconds. What of that is good for the battery, and whether a message
@@ -135,7 +140,11 @@ reached; look for `the exit takes streams` too.
 
 ## Limits
 
-- `faketcp` transports need root and do not work here; `udp`, `tcp` and `auto` do.
+- `faketcp` transports need root and do not work here. The tunnel in one TCP
+  connection is gone since 312: `tcp` and `auto` are taken for `udp`.
+- Two phones on one server: start it with `-multi`, and give each node a
+  `tun-addr` of its own in `config` (the default is `10.9.0.2/24` for all).
+  Without both, pages open on either and UDP works on one.
 - One exit a node (`server`, or `exits` in `config`); yamabiko's `nodes` are not taken
   in proxy mode yet.
 - Give the exit as an address. A name is looked up by the system, which asks
