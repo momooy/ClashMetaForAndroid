@@ -10,7 +10,7 @@ both ends.
 
 On a Linux VPS, as root:
 
-    curl -fsSL https://raw.githubusercontent.com/momooy/tsubasa/feature/android-quickstart/deploy/install-server.sh | sudo bash
+    curl -fsSL https://raw.githubusercontent.com/momooy/tsubasa/feature/android-313/deploy/install-server.sh | sudo bash
 
 It installs 313.43, prints the profile for the phone and keeps it in
 `/etc/tsubasa/phone-profile.yaml`. Run again on a server that has an older one,
