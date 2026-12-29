@@ -1,0 +1,73 @@
+name: Release (Tsubasa)
+
+# Puts the arm64 APK of a build into a draft release, which only those who can
+# write to this repository see and download from. Publishing it is a decision of
+# the owner's (docs/tsubasa.md, Limits). It runs when this file changes: name the
+# build, its commit and the APK's SHA-256 below, as "Identify the APKs" has them.
+
+on:
+  push:
+    branches:
+      - feature/tsubasa-proxy
+    paths:
+      - .github/workflows/release-tsubasa.yaml
+
+permissions:
+  contents: write
+  actions: read
+
+env:
+  RUN: "52336965237"
+  COMMIT: 994ef3f0238d6a3b85261e147e9d5ccb7d44574b
+  SHA256: bbc7d48f114ee85abcd5db67379b59b3d42db9f18e5c364038805dcff60d7dd3
+  CERTIFICATE: affcf649db86c783a5656d3fd2fd6f0618144e727503ef97e10f148f9827eb00
+  TAG: tsubasa-2026.12.29
+
+jobs:
+  Draft:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          name: cmfa-tsubasa-arm64-v8a
+          path: apk
+          run-id: ${{ env.RUN }}
+          github-token: ${{ github.token }}
+
+      - name: Check the APK
+        shell: bash
+        run: |
+          cd apk
+          ls -l
+          echo "$SHA256  $(ls *.apk)" | sha256sum -c
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" verify --print-certs *.apk | grep "SHA-256" | grep -q "$CERTIFICATE"
+          echo "signed with the same key"
+
+      - name: Draft the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::There is a release $TAG already."
+            exit 1
+          fi
+          cat > notes.md <<'NOTES'
+          Clash Meta for Android 定制版，arm64 手机用。
+
+          改动：
+          - 熄屏省电：熄屏后减少唤醒，亮屏后马上恢复，可在「设置 → 应用」关闭
+          - 在通知栏和下拉快捷开关里切节点
+          - 从自己的 Komari 读取 VPS 月流量，快用完时提醒
+          - Tailscale 节点需要登录时，直接给出登录链接
+
+          安装：下载下面的 APK，直接覆盖安装。旧版签名相同时，配置和设置会保留。
+
+          仅供非商业使用。内含的 tsubasa 和 yamabiko 适用 PolyForm Noncommercial License 1.0.0：https://polyformproject.org/licenses/noncommercial/1.0.0
+          NOTES
+          gh release create "$TAG" apk/*.apk --draft --target "$COMMIT" \
+            --title "Clash Meta for Android 定制版 2026-12-29" --notes-file notes.md
+          gh api "repos/$GITHUB_REPOSITORY/releases?per_page=5" \
+            --jq '.[] | [.id, .tag_name, .target_commitish, .draft, .html_url, (.assets[] | .name, .size, .digest, .browser_download_url)] | @tsv'

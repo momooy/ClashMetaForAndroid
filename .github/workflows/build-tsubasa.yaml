@@ -14,6 +14,7 @@ on:
     paths-ignore:
       - .github/e2e/**
       - .github/workflows/try-tsubasa.yaml
+      - .github/workflows/release-tsubasa.yaml
       - docs/**
   workflow_dispatch:
 
