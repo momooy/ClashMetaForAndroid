@@ -149,4 +149,4 @@ replace github.com/metacubex/mihomo => ../../foss/golang/clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261229025036-47916f6922bc
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261229032403-fe1cc0c2a9d3

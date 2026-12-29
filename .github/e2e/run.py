@@ -1350,6 +1350,8 @@ def main():
             woke, kept = busy(45)
             print("per second, switched off:", kept, "the radio:", woke, "in 45 s")
             check("switched off, it goes on as with the screen on", woke >= 2, (woke_on, woke, kept))
+            # An exit of 310 that had begun anew went on sending on what nobody had any more.
+            check("and no more than that", woke <= 8, (woke_on, woke, kept))
             wake_phone()
 
     if PART == "tailnet":
