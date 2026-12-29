@@ -1343,12 +1343,12 @@ def main():
             tap("熄屏省电")
             shot("rest-off")
             expect("the tunnel carries", JP, ("tcp",))
-            linger("www.example.net", 81, 400)
+            linger("www.example.net", 81, 500)
             shell("input keyevent 3")
             sleep_phone()
             # The setting began the node anew, over a connection that was open. An exit of 310 asks
-            # after the tunnel that was, once a second, until it lets go of it after two minutes.
-            time.sleep(130 if "310" in TsubasaExit.binary else 10)
+            # after the tunnel that was, once a second, until it lets go of it, after two minutes and some.
+            time.sleep(170 if "310" in TsubasaExit.binary else 10)
             woke, kept = busy(45)
             print("per second, switched off:", kept, "the radio:", woke, "in 45 s")
             check("switched off, it goes on as with the screen on", woke >= 2, (woke_on, woke, kept))
