@@ -1287,10 +1287,11 @@ def main():
         exit_a.start()
 
         def busy(seconds):
-            """What the app does in that time: datagrams, turns of its threads and ticks of the processor."""
-            before = wire.count, *load()
+            """What the app does in that time: how often it wakes the radio, and by the second its
+            datagrams, turns of its threads and ticks of the processor."""
+            bursts, before = wire.bursts, (wire.count, *load())
             time.sleep(seconds)
-            return [round((b - a) / seconds, 2) for a, b in zip(before, (wire.count, *load()))]
+            return wire.bursts - bursts, [round((b - a) / seconds, 2) for a, b in zip(before, (wire.count, *load()))]
 
         with section("the screen goes off"):
             shell("dumpsys battery unplug")
@@ -1298,12 +1299,14 @@ def main():
             linger("www.example.net", 81, 900)  # as a messenger's does, so that the tunnel stays
             shell("input keyevent 3")
             time.sleep(10)
-            on = busy(45)
+            woke_on, on = busy(45)
             sleep_phone()
             time.sleep(15)
-            off = busy(70)
-            print("per second: datagrams, turns, ticks. On:", on, "off:", off)
-            check("fewer datagrams", off[0] < on[0] / 2, (on, off))
+            woke_off, off = busy(70)
+            print("per second: datagrams, turns, ticks. On:", on, "off:", off, "The radio, on:", woke_on, "in 45 s, off:", woke_off, "in 70 s")
+            # Every 15 s with the screen on, every 44 to 55 s with it off. A question takes a few
+            # datagrams with one exit and two with another, so they are not what is counted.
+            check("the radio is woken every three quarters of a minute", woke_off <= 2, (woke_on, woke_off))
             # tsubasa 310 made some 300 a second with the screen on and 17 with it off. 313 waits
             # to be woken where that looked by the clock.
             check("hardly a turn with the screen off", off[1] < min(25, on[1]), (on, off))
@@ -1344,9 +1347,9 @@ def main():
             shell("input keyevent 3")
             sleep_phone()
             time.sleep(10)
-            kept = busy(45)
-            print("per second, switched off:", kept)
-            check("switched off, it goes on as with the screen on", kept[1] > on[1] / 2, (on, kept))
+            woke, kept = busy(45)
+            print("per second, switched off:", kept, "the radio:", woke, "in 45 s")
+            check("switched off, it goes on as with the screen on", woke >= 2, (woke_on, woke, kept))
             wake_phone()
 
     if PART == "tailnet":

@@ -207,6 +207,7 @@ class Wire:
 
     def __init__(self, port, to):
         self.count, self.bytes, self.to = 0, 0, ("127.0.0.1", to)
+        self.bursts, self.last = 0, 0.0  # with a second of nothing between two: how often a radio is woken
         self.near = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
         self.near.bind(("0.0.0.0", port))
         self.far = {}  # by the address the phone sends from
@@ -229,6 +230,9 @@ class Wire:
                     continue
                 self.count += 1
                 self.bytes += len(data)
+                if time.monotonic() - self.last > 1:
+                    self.bursts += 1
+                self.last = time.monotonic()
                 if s is not self.near:
                     self.near.sendto(data, next(p for p, f in far.items() if f is s))
                     continue
