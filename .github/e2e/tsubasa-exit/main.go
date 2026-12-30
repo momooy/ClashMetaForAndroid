@@ -9,9 +9,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"net"
 	"net/netip"
+	"strings"
 	"time"
 
 	"github.com/AFK-in-RL/tsubasa/crypto"
@@ -23,7 +25,7 @@ func main() {
 	listen := flag.String("listen", "", "UDP address")
 	name := flag.String("name", "", "what it answers")
 	password := flag.String("password", "", "")
-	look := flag.String("look", "", "quic, or nothing for obfs with the tls prefix")
+	look := flag.String("look", "", "quic, or nothing for obfs")
 	flag.Parse()
 
 	addr, err := net.ResolveUDPAddr("udp", *listen)
@@ -50,21 +52,27 @@ func main() {
 				return (&net.Dialer{Timeout: 10 * time.Second}).DialContext(ctx, network, addr)
 			}
 			near, far := net.Pipe()
-			go answer(far, network, *name)
+			go answer(far, network, *name, strings.HasSuffix(addr, ":90"))
 			return near, nil
 		},
 	}
 	if *look == "" {
-		cfg.Obfs, cfg.ObfsPrefix = true, "tls"
+		cfg.Obfs = true
 	}
 	fmt.Println("listening on", conn.LocalAddr())
 	log.Fatal(relay.NewServer(conn, sink.LocalAddr().(*net.UDPAddr), cfg).Run(context.Background()))
 }
 
-func answer(c net.Conn, network, name string) {
+// answer says name to who has said something: upload has it wait for a whole megabyte.
+func answer(c net.Conn, network, name string, upload bool) {
 	defer c.Close()
 	if _, err := c.Read(make([]byte, 65535)); err != nil {
 		return
+	}
+	if upload {
+		if _, err := io.CopyN(io.Discard, c, 1<<20-65535); err != nil {
+			return
+		}
 	}
 	if network == "tcp" {
 		fmt.Fprint(c, "HTTP/1.0 200 OK\r\n\r\n")

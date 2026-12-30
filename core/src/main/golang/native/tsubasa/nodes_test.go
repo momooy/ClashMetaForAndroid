@@ -18,7 +18,6 @@ tsubasa-nodes:
       enabled = true
       [obfs]
       enabled = true
-      prefix = "tls"
   - name: Taxi-JP-Tsubasa-QUIC
     server: 192.0.2.10:443
     password: hunter2-b

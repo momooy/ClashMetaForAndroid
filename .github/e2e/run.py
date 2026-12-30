@@ -15,7 +15,7 @@ import traceback
 from contextlib import contextmanager
 
 import phone
-from exits import LARGE, LARGE_SIZE, SILENT, Exit, Komari, Subscription, Tailnet, TsubasaExit, Wire
+from exits import LARGE, LARGE_SIZE, SILENT, Exit, Komari, Sniffer, Subscription, Tailnet, TsubasaExit, Wire
 from phone import adb, back, find, hold, need, press, shell, shot, tap, texts, write
 
 APK, PKG = sys.argv[1:3]
@@ -65,7 +65,6 @@ NODES = PROFILE.replace(JP_BLOCK, f"""tsubasa-nodes:
       enabled = true
       [obfs]
       enabled = true
-      prefix = "tls"
   - name: {QUIC}
     server: 10.0.2.2:443
     password: e2e-tunnel-password-b
@@ -687,6 +686,12 @@ def main():
         exit_b = TsubasaExit(QUIC, 443, "e2e-tunnel-password-b", "quic")
         exit_a.start()
         exit_b.start()
+        sniffer = Sniffer(15300, 443)
+
+        def upload(exit):
+            """A megabyte, by which the datagrams come to be as long as they get."""
+            said = as_app("head -c 1100000 /dev/zero | timeout 25 nc -w 10 www.example.org 90")
+            check(f"an upload by {exit}", f"EXIT={exit}" in said, said[-300:])
 
         with section("two tsubasa nodes"):
             check("both listen", listens(7899) and listens(7900), shell("cat /proc/net/tcp"))
@@ -789,6 +794,18 @@ def main():
             check("the VPN starts again", wait_vpn(True), texts())
             expect("the choice is kept", QUIC, ("tcp",))
 
+        with section("on the wire"):
+            choose_node(0)
+            upload(JP)
+            choose_node(3)
+            upload(QUIC)
+            obfs, quic = sniffer.of(15300), sniffer.of(443)
+            print("from the phone, obfs:", obfs, "quic:", quic)
+            check("many datagrams were looked at", obfs["n"] > 500 and quic["n"] > 500, (obfs, quic))
+            check("none begins as a TLS record", obfs["records"] == quic["records"] == 0, (obfs, quic))
+            check("nor do many begin alike", obfs["first"] < obfs["n"] / 10, obfs)
+            check("under the QUIC look none is longer than a browser's", quic["longest"] <= 1250, quic)
+
         with section("the old form, on the new app"):
             subscription.text = PROFILE.replace("e2e-tunnel-password", "e2e-tunnel-password-a").replace(
                 "proxies: [Taxi-JP-Reality, ", "proxies: [").replace(JP_BLOCK.strip().splitlines()[-1].replace("e2e-tunnel-password", "e2e-tunnel-password-a"),
@@ -796,7 +813,12 @@ def main():
             update_profile()
             time.sleep(2)
             check("it listens where it always did", listens(7899) and not listens(7900), shell("cat /proc/net/tcp"))
+            before = sniffer.of(15300)
             expect("one tsubasa block", JP, ("tcp",))
+            after = sniffer.of(15300)
+            print("from the phone, with the prefix:", before, after)
+            # An exit without the prefix takes it. It is what the profile says, and is seen.
+            check("with prefix = \"tls\" each begins as a TLS record", 0 < after["n"] - before["n"] == after["records"] - before["records"], (before, after))
 
         log = "\n".join(l for l in adb("logcat", "-d").decode(errors="replace").splitlines() if " ClashMetaForAndroid" in l)
         told = [l for l in log.splitlines() if "[TSUBASA]" in l]

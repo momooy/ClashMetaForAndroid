@@ -2,7 +2,7 @@ module tsubasa-exit
 
 go 1.27.5
 
-require github.com/AFK-in-RL/tsubasa v1.313.43
+require github.com/AFK-in-RL/tsubasa v1.313.90
 
 require (
 	github.com/google/btree v1.1.3 // indirect

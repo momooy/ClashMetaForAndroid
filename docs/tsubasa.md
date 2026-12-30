@@ -2,7 +2,7 @@
 
 This build runs [yamabiko](https://github.com/momooy/yamabiko)'s proxy mode
 inside the core, so a profile can send what its rules choose over the tsubasa
-protocol to a `tsubasa-tun -streams` exit. It has tsubasa 313.43 in it, which
+protocol to a `tsubasa-tun -streams` exit. It has tsubasa 313.90 in it, which
 works with any exit of 310, 312 or 313; what 313 has over 310 in speed needs
 both ends.
 
@@ -12,7 +12,7 @@ On a Linux VPS, as root:
 
     curl -fsSL https://raw.githubusercontent.com/momooy/tsubasa/feature/android-313/deploy/install-server.sh | sudo bash
 
-It installs 313.43, prints the profile for the phone and keeps it in
+It installs 313.90, prints the profile for the phone and keeps it in
 `/etc/tsubasa/phone-profile.yaml`. Run again on a server that has an older one,
 it puts the new one in its place and keeps the password and the port.
 
@@ -44,7 +44,10 @@ rules:
 
 A profile from before 313 may have `prefix = "tls"` under `[obfs]`. It still
 works, but each packet then begins as a TLS record does, by which one rule
-finds them all: take the line out. Servers of 310 and of 313 both do without.
+finds them all: take the line out. The app does not do it by itself. Servers of
+310 and of 313 both do without. Each end goes by its own setting for what it
+sends: a server with `-obfs-prefix tls` is to lose that too, before the phone or
+after it.
 
 ### Several nodes
 
@@ -75,6 +78,12 @@ proxy-groups:
     type: select
     proxies: [jp, jp-quic, DIRECT]
 ```
+
+Under `look = "quic"` the phone sends no datagram longer than 1250 bytes, as a
+browser does (since 313.70, whatever the server has). `look-name` takes several
+names with commas between them, and can be left out: a name that a network cuts
+off is left for another. A name of your own that leads to the server, with a
+site behind it, is the one that fits its address.
 
 A profile has `tsubasa` or `tsubasa-nodes`, not both. The list is checked
 whole when the subscription is fetched and when it is loaded: a name or a port

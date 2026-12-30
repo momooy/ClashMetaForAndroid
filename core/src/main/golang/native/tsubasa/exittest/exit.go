@@ -28,9 +28,18 @@ type Exit struct {
 // Obfs is an exit in the shape of the 15300 one, and Quic in that of the 443
 // one.
 func Obfs(t testing.TB, name string) *Exit {
-	return start(t, &Exit{Name: name, Config: "[fec]\nenabled = true\n[obfs]\nenabled = true\nprefix = \"tls\"\n"}, func(c *relay.Config) {
-		c.Obfs, c.ObfsPrefix = true, "tls"
+	return start(t, &Exit{Name: name, Config: "[fec]\nenabled = true\n[obfs]\nenabled = true\n"}, func(c *relay.Config) {
+		c.Obfs = true
 	})
+}
+
+// Prefixed is Obfs with a profile from before 313, which has each packet begin
+// as a TLS record does.
+func Prefixed(t testing.TB, name string) *Exit {
+	e := Obfs(t, name)
+	e.Config += "prefix = \"tls\"\n"
+
+	return e
 }
 
 func Quic(t testing.TB, name string) *Exit {

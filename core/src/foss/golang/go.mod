@@ -5,8 +5,8 @@ go 1.27.5
 require cfa v0.0.0
 
 require (
-	github.com/AFK-in-RL/tsubasa v1.313.43 // indirect
-	github.com/AFK-in-RL/yamabiko v0.0.0-20261229014150-d630c2496e2f // indirect
+	github.com/AFK-in-RL/tsubasa v1.313.90 // indirect
+	github.com/AFK-in-RL/yamabiko v0.0.0-20261230074630-0bd5a58d23c5 // indirect
 	github.com/RyuaNerin/go-krypto v1.3.0 // indirect
 	github.com/Yawning/aez v0.0.0-20211027044916-e49e68abd344 // indirect
 	github.com/ajg/form v1.7.1 // indirect
@@ -126,6 +126,7 @@ require (
 	github.com/vmihailenco/tagparser/v2 v2.0.0 // indirect
 	github.com/x448/float16 v0.8.4 // indirect
 	github.com/yosida95/uritemplate/v3 v3.0.2 // indirect
+	github.com/yuin/gopher-lua v1.1.2 // indirect
 	gitlab.com/go-extension/aes-ccm v0.0.0-20230221065045-e58665ef23c7 // indirect
 	gitlab.com/yawning/bsaes.git v0.0.0-20190805113838-0a714cd429ec // indirect
 	go.yaml.in/yaml/v3 v3.0.5 // indirect
@@ -150,6 +151,6 @@ replace github.com/metacubex/mihomo => ./clash
 
 replace google.golang.org/protobuf => github.com/metacubex/protobuf-go v0.0.0-20260306035419-7ceee0674686
 
-replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261229040327-c45de72797c2
+replace github.com/AFK-in-RL/yamabiko => github.com/momooy/yamabiko v0.0.0-20261230074630-0bd5a58d23c5
 
-replace github.com/AFK-in-RL/tsubasa => github.com/momooy/tsubasa v0.0.0-20261229040222-d2be0859a503
+replace github.com/AFK-in-RL/tsubasa => github.com/momooy/tsubasa v0.0.0-20261230074359-a983db7cdec0

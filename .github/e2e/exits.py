@@ -3,6 +3,7 @@ a connection shows which exit it took. Port 443 is passed on for real, as the
 delay test needs a site to answer. Also serves the test subscription."""
 import http.server
 import json
+import os
 import select
 import socket
 import socketserver
@@ -239,6 +240,25 @@ class Wire:
                 if peer not in self.far:
                     self.far[peer] = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
                 self.far[peer].sendto(data, self.to)
+
+
+class Sniffer:
+    """What somebody on the way sees of what the phone sends to these ports (sniff.py)."""
+
+    def __init__(self, *ports):
+        self.seen = {str(p): {"n": 0, "records": 0, "longest": 0, "first": 0} for p in ports}
+        self.process = subprocess.Popen(["sudo", "python3", os.path.join(os.path.dirname(os.path.abspath(__file__)), "sniff.py"), *map(str, ports)],
+                                        stdout=subprocess.PIPE, text=True)
+        assert self.process.stdout.readline().startswith("looking")
+        threading.Thread(target=self.read, daemon=True).start()
+
+    def read(self):
+        for line in self.process.stdout:
+            self.seen = json.loads(line)
+
+    def of(self, port):
+        time.sleep(2.5)  # it says so once a second
+        return self.seen[str(port)]
 
 
 class Komari:
